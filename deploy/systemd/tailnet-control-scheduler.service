@@ -1,0 +1,16 @@
+[Unit]
+Description=Tailnet Control Laravel scheduler
+After=network.target postgresql.service
+Requires=postgresql.service
+
+[Service]
+Type=simple
+User=exedev
+Group=exedev
+WorkingDirectory=/home/exedev/tailnet-control
+ExecStart=/usr/bin/php artisan schedule:work
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

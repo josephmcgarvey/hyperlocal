@@ -1,0 +1,16 @@
+[Unit]
+Description=Tailnet Control Laravel web server
+After=network.target postgresql.service
+Requires=postgresql.service
+
+[Service]
+Type=simple
+User=exedev
+Group=exedev
+WorkingDirectory=/home/exedev/tailnet-control
+ExecStart=/usr/bin/php artisan serve --host=0.0.0.0 --port=8000
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target
