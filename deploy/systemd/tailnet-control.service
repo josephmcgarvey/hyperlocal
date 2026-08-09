@@ -8,7 +8,7 @@ Type=simple
 User=exedev
 Group=exedev
 WorkingDirectory=/home/exedev/tailnet-control
-ExecStart=/usr/bin/php artisan serve --host=0.0.0.0 --port=8000
+ExecStart=/usr/bin/php8.5 artisan serve --host=0.0.0.0 --port=8000
 Restart=on-failure
 RestartSec=3
 

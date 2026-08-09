@@ -1,58 +1,152 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# Tailnet Control
 
-<p align="center">
-<a href="https://github.com/laravel/framework/actions"><img src="https://github.com/laravel/framework/workflows/tests/badge.svg" alt="Build Status"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
-</p>
+A self-hosted control plane for private device networking — register development
+machines, control their membership of a private network, and reach them over SSH
+and persistent `tmux` sessions.
 
-## About Laravel
+See [`BUILD_PLAN.md`](BUILD_PLAN.md) for the product brief and delivery phases,
+and [`docs/api-v1.md`](docs/api-v1.md) for the agent protocol.
 
-Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
+## Architecture
 
-- [Simple, fast routing engine](https://laravel.com/docs/routing).
-- [Powerful dependency injection container](https://laravel.com/docs/container).
-- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
-- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
-- [Robust background job processing](https://laravel.com/docs/queues).
-- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
+The control plane is deliberately not in the data path:
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
+| Layer | Responsibility |
+|---|---|
+| **Laravel + Filament** | Users, devices, enrollment, IP allocation, ACL policy, audit, API, operator UI |
+| **WireGuard on each device** | Encrypted peer-to-peer traffic |
+| **Device agent** ([Go](agent/README.md)) | Owns the WireGuard config, reports heartbeats and `tmux` metadata |
+| **Relay** ([Go](agent/cmd/tailnet-relay)) | NAT traversal fallback and STUN; configured and monitored by Laravel, never proxied through it |
 
-## Learning Laravel
+No WireGuard cryptography and no packet forwarding happen in PHP.
 
-Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework.
+## Current status
 
-In addition, [Laracasts](https://laracasts.com) contains thousands of video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
+**Phases 1–5 are implemented.** An operator can create a network, mint a one-use
+enrollment token, enrol devices with the agent, have them receive stable private
+addresses, compile ACL policy into per-device peer maps, and watch the agents
+apply real WireGuard configuration — with copyable SSH and `tmux` commands in
+the admin panel.
 
-You can also watch bite-sized lessons with real-world projects on [Laravel Learn](https://laravel.com/learn), where you will be guided through building a Laravel application from scratch while learning PHP fundamentals.
+This has been verified end to end: two agents in separate network namespaces,
+sharing only a bridge, established a WireGuard tunnel from compiled policy and
+passed IPv4 and IPv6 traffic. See [`agent/scripts/tunnel-demo.sh`](agent/scripts/tunnel-demo.sh).
 
-## Agentic Development
+NAT traversal is in place: agents fall back to a relay when no direct path
+works, and the relay answers STUN so a device can discover its own public
+address. This was verified between two network namespaces with **no route
+between them** — a real WireGuard handshake and sustained traffic over the relay,
+0% packet loss.
 
-Laravel's predictable structure and conventions make it ideal for AI coding agents like Claude Code, Cursor, and GitHub Copilot. Install [Laravel Boost](https://laravel.com/docs/ai) to supercharge your AI workflow:
+See [`docs/install.md`](docs/install.md) for getting machines onto the tailnet,
+and [`docs/home-server.md`](docs/home-server.md) for reaching a home machine
+without exposing SSH.
+
+**Platform support:** Linux and macOS are fully supported. Windows works, with
+the outbound half of ACL policy not enforced — see the install guide for why.
+
+## Requirements
+
+PHP 8.5 with `pdo_pgsql`, PostgreSQL 16, Node.js 24, Composer.
+
+For the agent: Go 1.24+ to build, plus `wireguard-tools` on Linux,
+`wireguard-tools` and `wireguard-go` on macOS, or
+[WireGuard for Windows](https://www.wireguard.com/install/) on Windows.
+
+## Setup
 
 ```bash
-composer require laravel/boost --dev
+composer install
+npm install
+cp .env.example .env && php artisan key:generate
 
-php artisan boost:install
+php artisan migrate --seed
+npm run build
 ```
 
-Boost provides your agent 15+ tools and skills that help agents build Laravel applications while following best practices.
+Create the first operator:
 
-## Contributing
+```bash
+php artisan make:filament-user
+```
 
-Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
+Then sign in at `/admin`.
 
-## Code of Conduct
+`migrate --seed` builds a demo network (`100.100.0.0/24`) with three devices and
+prints a one-use enrollment token. It also creates
+`admin@tailnet.test` / `operator@tailnet.test` / `viewer@tailnet.test`, all with
+the password `password` — development only.
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
+> `php artisan migrate:fresh` **drops every table**, including operator accounts.
 
-## Security Vulnerabilities
+## Operator roles
 
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
+| Role | Can |
+|---|---|
+| `admin` | Everything, including system settings, operator management and deleting devices |
+| `operator` | Run the network: approve, revoke and rotate devices, edit ACL policy |
+| `viewer` | Read only |
 
-## License
+Every model exposed in the panel has a policy. Filament 5 denies access to a
+model with no policy, so a new resource needs one before it will appear.
 
-The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+## Tests
+
+Tests run against PostgreSQL, not SQLite: the schema uses native `inet`, `cidr`
+and `jsonb` columns, and the address allocator's `SELECT … FOR UPDATE` behaviour
+cannot be exercised on SQLite. Create the test database once:
+
+```bash
+sudo -u postgres createdb -O tailnet_app tailnet_control_testing
+```
+
+Then:
+
+```bash
+composer test          # or: php artisan test
+./vendor/bin/pint      # formatting
+npm run build
+```
+
+Three suites: `Unit` (pure logic), `Feature` (transaction-wrapped), and
+`Integration` — which commits its data so forked processes can contend for the
+same address pool, verifying the allocator under real concurrency.
+
+The agent has its own suite:
+
+```bash
+cd agent && go test ./...
+```
+
+## Scheduled maintenance
+
+Run by `tailnet-control-scheduler`:
+
+| Command | Cadence | Why |
+|---|---|---|
+| `tailnet:expire-device-keys` | every 15 min | Revokes lapsed keys so expiry actually removes a device from peer maps |
+| `tailnet:prune-idempotency-keys` | hourly | Stored responses contain issued credentials; dropped once no retry is plausible |
+| `tailnet:prune-audit-events` | daily | Retention window, deleted in batches |
+| `sanctum:prune-expired` | daily | Expired tokens are refused at auth, but the rows linger |
+
+## Security notes
+
+- Only public WireGuard keys are stored. Agents generate private keys locally.
+- Enrollment tokens and device credentials are stored as SHA-256 hashes; each
+  plaintext is shown exactly once.
+- Traffic between devices is denied unless policy permits it.
+- Address allocation takes a row lock on the network and is backed by a
+  `unique (network_id, ipv4_address)` constraint.
+- The audit trail is append-only and strips secrets centrally, by attribute name
+  and by value shape.
+- `APP_DEBUG=true` is set for development and returns stack traces in API error
+  responses. Turn it off, and serve behind a production web server rather than
+  `artisan serve`, before exposing this beyond a development machine.
+
+## Local operations
+
+```bash
+sudo systemctl status tailnet-control tailnet-control-queue tailnet-control-scheduler
+sudo systemctl restart tailnet-control
+journalctl -u tailnet-control -f
+```

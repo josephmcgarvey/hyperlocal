@@ -9,7 +9,7 @@ This repository is already scaffolded. Continue from the existing code; do not r
 ## Installed foundation
 
 - Laravel 13 (`13.24.0` at bootstrap time)
-- PHP 8.3 with PostgreSQL, mbstring, XML, curl, zip, bcmath, and intl extensions
+- PHP 8.5 with PostgreSQL, mbstring, XML, curl, zip, bcmath, and intl extensions
 - Filament 5 admin panel at `/admin`
 - PostgreSQL 16
 - Node.js 24 LTS, npm, Vite, and Tailwind CSS 4

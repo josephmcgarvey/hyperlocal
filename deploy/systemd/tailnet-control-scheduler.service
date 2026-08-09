@@ -8,7 +8,7 @@ Type=simple
 User=exedev
 Group=exedev
 WorkingDirectory=/home/exedev/tailnet-control
-ExecStart=/usr/bin/php artisan schedule:work
+ExecStart=/usr/bin/php8.5 artisan schedule:work
 Restart=always
 RestartSec=3
 
