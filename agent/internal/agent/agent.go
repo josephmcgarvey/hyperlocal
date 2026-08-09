@@ -1,0 +1,607 @@
+// Package agent runs the device side of the control protocol.
+package agent
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net"
+	"os"
+	"runtime"
+	"time"
+
+	"github.com/mcgstrategic/tailnet-control/agent/internal/api"
+	"github.com/mcgstrategic/tailnet-control/agent/internal/firewall"
+	"github.com/mcgstrategic/tailnet-control/agent/internal/relayclient"
+	"github.com/mcgstrategic/tailnet-control/agent/internal/state"
+	"github.com/mcgstrategic/tailnet-control/agent/internal/tmux"
+	"github.com/mcgstrategic/tailnet-control/agent/internal/wgconf"
+	"github.com/mcgstrategic/tailnet-control/agent/internal/wgkey"
+)
+
+// Version is the agent version reported to the control plane.
+const Version = "0.1.0"
+
+// Options configures a run.
+type Options struct {
+	ServerURL  string
+	Interface  string
+	ListenPort int
+	Interval   time.Duration
+	SSHUser    string
+	Applier    wgconf.Applier
+	Firewall   firewall.Firewall
+	Logger     *slog.Logger
+}
+
+// Agent enrols the device and keeps its configuration current.
+type Agent struct {
+	store   *state.Store
+	state   *state.State
+	options Options
+	log     *slog.Logger
+
+	// relay is opened lazily, only once a peer actually needs it.
+	relay        *relayclient.Client
+	relayAddress string
+
+	// directGrace records peers that have had one poll to prove a direct path
+	// works before the agent gives up on it.
+	directGrace map[string]bool
+
+	// relayed records peers currently reached through the relay.
+	relayed map[string]bool
+
+	// lastDirectProbe is when direct paths were last given a fresh try.
+	lastDirectProbe time.Time
+}
+
+// directRetryInterval is how often a relayed peer is re-tested for a direct
+// path, so a device does not stay on the slower route forever after a
+// transient problem.
+const directRetryInterval = 10 * time.Minute
+
+// directTimeout is how long a peer may go without a handshake before its
+// advertised endpoint is treated as unreachable.
+//
+// WireGuard rekeys roughly every two minutes on a live tunnel, so this sits
+// comfortably past normal quiet without waiting so long that a laptop on hotel
+// wifi appears broken.
+const directTimeout = 3 * time.Minute
+
+// New builds an agent from persisted state.
+func New(store *state.Store, opts Options) (*Agent, error) {
+	loaded, err := store.Load()
+	if err != nil {
+		return nil, err
+	}
+
+	if opts.Logger == nil {
+		opts.Logger = slog.Default()
+	}
+
+	if opts.Interval <= 0 {
+		opts.Interval = time.Minute
+	}
+
+	if opts.ListenPort == 0 {
+		opts.ListenPort = wgconf.DefaultListenPort
+	}
+
+	if opts.ServerURL == "" {
+		opts.ServerURL = loaded.ServerURL
+	}
+
+	return &Agent{
+		store:       store,
+		state:       loaded,
+		options:     opts,
+		log:         opts.Logger,
+		directGrace: map[string]bool{},
+		relayed:     map[string]bool{},
+	}, nil
+}
+
+// handshakes reads the interface's handshake times, treating any failure as
+// "nothing has handshaked" — which errs towards relaying rather than towards a
+// silently dead tunnel.
+func (a *Agent) handshakes(ctx context.Context) map[string]time.Time {
+	handshakes, err := wgconf.LatestHandshakes(ctx, a.options.Interface, wgconf.ExecRunner)
+	if err != nil {
+		return map[string]time.Time{}
+	}
+
+	return handshakes
+}
+
+// State exposes the current persisted state.
+func (a *Agent) State() *state.State {
+	return a.state
+}
+
+// Enroll claims an enrollment token and stores the resulting credential.
+//
+// The WireGuard key pair is generated here, on the device. Only the public half
+// is ever transmitted.
+func (a *Agent) Enroll(ctx context.Context, enrollmentToken string) error {
+	if a.state.Enrolled() {
+		return errors.New("this device is already enrolled; remove the state file to enrol again")
+	}
+
+	if a.options.ServerURL == "" {
+		return errors.New("a server URL is required to enrol")
+	}
+
+	pair, err := wgkey.Generate()
+	if err != nil {
+		return err
+	}
+
+	hostname, _ := os.Hostname()
+
+	client := api.New(a.options.ServerURL, "", "")
+
+	// A retry after a lost response replays the original credential rather than
+	// consuming a second use of a one-time token.
+	resp, err := client.Enroll(ctx, api.EnrollRequest{
+		Token:        enrollmentToken,
+		Hostname:     hostname,
+		PublicKey:    pair.Public,
+		OS:           runtime.GOOS,
+		Arch:         runtime.GOARCH,
+		AgentVersion: Version,
+		SSHUser:      a.options.SSHUser,
+	}, newIdempotencyKey())
+	if err != nil {
+		return fmt.Errorf("enrolling: %w", err)
+	}
+
+	a.state = &state.State{
+		ServerURL:  a.options.ServerURL,
+		DeviceID:   resp.Data.Device.ID,
+		Token:      resp.Data.Credential.Token,
+		PrivateKey: pair.Private,
+		PublicKey:  pair.Public,
+		IPv4:       resp.Data.Device.Addresses.IPv4,
+		IPv6:       resp.Data.Device.Addresses.IPv6,
+	}
+
+	if err := a.store.Save(a.state); err != nil {
+		return err
+	}
+
+	a.log.Info("enrolled",
+		"device", a.state.DeviceID,
+		"ipv4", a.state.IPv4,
+		"status", resp.Data.Device.Status,
+	)
+
+	return nil
+}
+
+// Run polls until the context is cancelled.
+func (a *Agent) Run(ctx context.Context) error {
+	if !a.state.Enrolled() {
+		return errors.New("this device is not enrolled")
+	}
+
+	ticker := time.NewTicker(a.options.Interval)
+	defer ticker.Stop()
+
+	// Sync once immediately so starting the agent takes effect at once rather
+	// than after a full interval.
+	a.syncOnce(ctx)
+
+	for {
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-ticker.C:
+			a.syncOnce(ctx)
+		}
+	}
+}
+
+// SyncOnce performs a single cycle and returns.
+//
+// Useful for a systemd timer or a cron entry on a device that does not want a
+// long-running daemon, and for checking configuration by hand.
+func (a *Agent) SyncOnce(ctx context.Context) error {
+	if !a.state.Enrolled() {
+		return errors.New("this device is not enrolled")
+	}
+
+	a.syncOnce(ctx)
+
+	return nil
+}
+
+// syncOnce performs one full cycle. Errors are logged rather than returned: a
+// transient control-plane outage must not stop the agent, which should keep
+// retrying on its normal schedule.
+func (a *Agent) syncOnce(ctx context.Context) {
+	client := a.client()
+
+	if err := a.heartbeat(ctx, client); err != nil {
+		a.log.Error("heartbeat failed", "error", err)
+	}
+
+	if err := a.reportTmux(ctx, client); err != nil {
+		a.log.Error("reporting tmux sessions failed", "error", err)
+	}
+
+	if err := a.syncPeerMap(ctx, client); err != nil {
+		if errors.Is(err, api.ErrNotApproved) {
+			a.log.Info("waiting for an operator to approve this device")
+
+			return
+		}
+
+		a.log.Error("applying peer map failed", "error", err)
+	}
+}
+
+func (a *Agent) client() *api.Client {
+	return api.New(a.state.ServerURL, a.state.Token, a.state.DeviceID)
+}
+
+func (a *Agent) heartbeat(ctx context.Context, client *api.Client) error {
+	return client.Heartbeat(ctx, api.HeartbeatRequest{
+		ReportedAt:   time.Now().UTC().Format(time.RFC3339),
+		AgentVersion: Version,
+		Endpoints:    a.localEndpoints(),
+	})
+}
+
+func (a *Agent) reportTmux(ctx context.Context, client *api.Client) error {
+	sessions, err := tmux.List(ctx)
+	if err != nil {
+		return err
+	}
+
+	return client.ReportTmux(ctx, sessions)
+}
+
+// syncPeerMap fetches the current revision and reconciles the machine with it.
+//
+// Configuration is reapplied on every poll, not only when the revision changes.
+// Both `wg syncconf` and `nft -f` replace whole state and are no-ops when
+// nothing differs, so reconciling unconditionally costs almost nothing — and it
+// repairs configuration that changed behind the agent's back. Applying only on
+// change means a flushed firewall or a deleted interface stays broken until
+// policy happens to move, which for a security control is failing open.
+func (a *Agent) syncPeerMap(ctx context.Context, client *api.Client) error {
+	peerMap, err := client.PeerMap(ctx)
+	if err != nil {
+		return err
+	}
+
+	changed := peerMap.Revision != a.state.AppliedRevision
+
+	if changed {
+		a.log.Info("applying peer map",
+			"revision", peerMap.Revision,
+			"peers", len(peerMap.Peers),
+			"policy", peerMap.Policy,
+		)
+	}
+
+	relayEndpoints := a.relayEndpoints(ctx, peerMap)
+
+	cfg := wgconf.FromPeerMap(peerMap, a.state.PrivateKey, a.options.ListenPort, relayEndpoints)
+
+	applyErr := a.options.Applier.Apply(ctx, cfg, wgconf.Addresses{
+		IPv4:     peerMap.Self.Addresses.IPv4,
+		IPv6:     peerMap.Self.Addresses.IPv6,
+		IPv4CIDR: peerMap.Network.IPv4CIDR,
+		IPv6CIDR: peerMap.Network.IPv6CIDR,
+	})
+
+	// The firewall goes on after the tunnel: WireGuard decides which peers
+	// exist at all, these rules narrow what may flow between them.
+	if applyErr == nil && a.options.Firewall != nil {
+		applyErr = a.options.Firewall.Apply(ctx, firewallPolicy(peerMap, a.options.Interface))
+	}
+
+	// A routine reconcile that changed nothing is not news, so it is neither
+	// acknowledged nor logged. A failure always is, even on an unchanged
+	// revision — that is the signal that something is wrong on the device.
+	if !changed && applyErr == nil {
+		return nil
+	}
+
+	// The control plane is told either way, so a device stuck on a bad revision
+	// is visible to an operator rather than silently diverging.
+	ack := api.AckRequest{Revision: peerMap.Revision, Status: "applied"}
+
+	if applyErr != nil {
+		ack.Status = "failed"
+		ack.Error = applyErr.Error()
+	}
+
+	if err := client.AckPeerMap(ctx, ack); err != nil {
+		a.log.Error("acknowledging peer map failed", "error", err)
+	}
+
+	if applyErr != nil {
+		return applyErr
+	}
+
+	a.state.AppliedRevision = peerMap.Revision
+	a.state.IPv4 = peerMap.Self.Addresses.IPv4
+	a.state.IPv6 = peerMap.Self.Addresses.IPv6
+
+	return a.store.Save(a.state)
+}
+
+// RotateKey generates a new key pair and registers the public half.
+func (a *Agent) RotateKey(ctx context.Context) error {
+	pair, err := wgkey.Generate()
+	if err != nil {
+		return err
+	}
+
+	if err := a.client().RotateKey(ctx, pair.Public); err != nil {
+		return fmt.Errorf("registering rotated key: %w", err)
+	}
+
+	a.state.PrivateKey = pair.Private
+	a.state.PublicKey = pair.Public
+
+	// Force the next poll to reapply, since the interface still holds the old
+	// private key.
+	a.state.AppliedRevision = 0
+
+	return a.store.Save(a.state)
+}
+
+// Logout surrenders the credential and forgets it locally.
+func (a *Agent) Logout(ctx context.Context) error {
+	if err := a.client().Logout(ctx); err != nil {
+		return err
+	}
+
+	a.state.Token = ""
+
+	return a.store.Save(a.state)
+}
+
+// relayEndpoints returns a loopback endpoint for each peer that needs relaying,
+// keyed by the peer's public key.
+//
+// Only peers with no direct endpoint are relayed. WireGuard adopts whatever
+// address it last received a valid packet from, so a peer that starts out
+// relayed moves to a direct path on its own the moment one works — nothing has
+// to notice and switch it over.
+func (a *Agent) relayEndpoints(ctx context.Context, peerMap *api.PeerMap) map[string]string {
+	if peerMap.Relay == nil {
+		a.closeRelay()
+
+		return nil
+	}
+
+	handshakes := a.handshakes(ctx)
+	now := time.Now()
+
+	// Periodically forget what we decided, so a peer that was relayed because
+	// of a temporary network problem gets another chance at a direct path.
+	if now.Sub(a.lastDirectProbe) > directRetryInterval {
+		a.relayed = map[string]bool{}
+		a.directGrace = map[string]bool{}
+		a.lastDirectProbe = now
+	}
+
+	needsRelay := make([]api.Peer, 0, len(peerMap.Peers))
+
+	for _, peer := range peerMap.Peers {
+		if peer.PublicKey == "" {
+			continue
+		}
+
+		// No endpoint at all: the only way to reach it is the relay.
+		if len(peer.Endpoints) == 0 {
+			needsRelay = append(needsRelay, peer)
+
+			continue
+		}
+
+		// Already relayed, and staying that way until the next probe window.
+		//
+		// This has to be sticky. A relayed tunnel produces perfectly healthy
+		// handshakes — over the relay — and reading those as proof the direct
+		// endpoint works would switch back to an address that never worked,
+		// breaking the tunnel until the timeout expired and it flapped back.
+		if a.relayed[peer.PublicKey] {
+			needsRelay = append(needsRelay, peer)
+
+			continue
+		}
+
+		// First sight of this peer: leave the direct endpoint in place so a
+		// working path gets its chance before anything is relayed.
+		if !a.directGrace[peer.PublicKey] {
+			a.directGrace[peer.PublicKey] = true
+
+			continue
+		}
+
+		// It has had its chance and nothing came back, so the address is
+		// unreachable however well-formed it looks.
+		if wgconf.HandshakeStale(handshakes[peer.PublicKey], now, directTimeout) {
+			a.relayed[peer.PublicKey] = true
+			needsRelay = append(needsRelay, peer)
+		}
+	}
+
+	if len(needsRelay) == 0 {
+		return nil
+	}
+
+	client, err := a.ensureRelay(ctx, peerMap.Relay)
+	if err != nil {
+		// A relay that cannot be reached is not fatal: peers with a direct
+		// path still work, and the rest simply stay unreachable.
+		a.log.Warn("relay unavailable", "error", err)
+
+		return nil
+	}
+
+	endpoints := map[string]string{}
+
+	for _, peer := range needsRelay {
+		endpoint, err := client.EndpointFor(peer.PublicKey)
+		if err != nil {
+			a.log.Warn("could not open a relay path", "peer", peer.Hostname, "error", err)
+
+			continue
+		}
+
+		endpoints[peer.PublicKey] = endpoint
+	}
+
+	if len(endpoints) > 0 {
+		a.log.Info("relaying peers with no direct path", "count", len(endpoints), "relay", peerMap.Relay.Address)
+	}
+
+	return endpoints
+}
+
+// ensureRelay lazily starts the relay client, restarting it if the relay
+// address changed.
+func (a *Agent) ensureRelay(ctx context.Context, relay *api.Relay) (*relayclient.Client, error) {
+	if a.relay != nil && a.relayAddress == relay.Address {
+		return a.relay, nil
+	}
+
+	a.closeRelay()
+
+	client, err := relayclient.New(relayclient.Config{
+		Address:       relay.Address,
+		Token:         relay.Token,
+		PublicKey:     a.state.PublicKey,
+		WireGuardPort: a.options.ListenPort,
+	}, a.log)
+	if err != nil {
+		return nil, err
+	}
+
+	if err := client.Start(ctx); err != nil {
+		return nil, err
+	}
+
+	a.relay = client
+	a.relayAddress = relay.Address
+
+	return client, nil
+}
+
+func (a *Agent) closeRelay() {
+	if a.relay == nil {
+		return
+	}
+
+	a.relay.Close()
+	a.relay = nil
+	a.relayAddress = ""
+}
+
+// firewallPolicy translates the compiled access grants into a firewall policy.
+//
+// Peer addresses come from the peer map rather than allowed_ips, because
+// allowed_ips carries prefixes while the firewall matches host addresses.
+func firewallPolicy(m *api.PeerMap, iface string) firewall.Policy {
+	peers := make([]firewall.PeerPolicy, 0, len(m.Peers))
+
+	for _, peer := range m.Peers {
+		addresses := []string{}
+
+		for _, address := range []string{peer.Addresses.IPv4, peer.Addresses.IPv6} {
+			if address != "" {
+				addresses = append(addresses, address)
+			}
+		}
+
+		if len(addresses) == 0 {
+			continue
+		}
+
+		peers = append(peers, firewall.PeerPolicy{
+			Addresses: addresses,
+			Outbound:  grantsFor(peer.Access.Outbound),
+			Inbound:   grantsFor(peer.Access.Inbound),
+		})
+	}
+
+	return firewall.Policy{Interface: iface, Peers: peers}
+}
+
+func grantsFor(grants []api.Grant) []firewall.Grant {
+	out := make([]firewall.Grant, 0, len(grants))
+
+	for _, grant := range grants {
+		out = append(out, firewall.Grant{Protocol: grant.Protocol, Ports: grant.Ports})
+	}
+
+	return out
+}
+
+// newIdempotencyKey returns a random key identifying one enrollment attempt, so
+// a retry after a lost response is recognised as the same request.
+func newIdempotencyKey() string {
+	buf := make([]byte, 16)
+
+	if _, err := rand.Read(buf); err != nil {
+		// Without a key the server simply treats the retry as a fresh request,
+		// which is the pre-idempotency behaviour rather than a failure.
+		return ""
+	}
+
+	return hex.EncodeToString(buf)
+}
+
+// localEndpoints reports the addresses this device believes it has.
+//
+// Loopback and the tunnel interface itself are skipped: neither is useful to a
+// peer trying to reach us, and advertising the tunnel address would invite a
+// routing loop.
+func (a *Agent) localEndpoints() []api.Endpoint {
+	interfaces, err := net.Interfaces()
+	if err != nil {
+		return nil
+	}
+
+	endpoints := []api.Endpoint{}
+
+	for _, iface := range interfaces {
+		if iface.Flags&net.FlagUp == 0 || iface.Flags&net.FlagLoopback != 0 {
+			continue
+		}
+
+		if iface.Name == a.options.Interface {
+			continue
+		}
+
+		addresses, err := iface.Addrs()
+		if err != nil {
+			continue
+		}
+
+		for _, addr := range addresses {
+			ipNet, ok := addr.(*net.IPNet)
+			if !ok || ipNet.IP.IsLinkLocalUnicast() {
+				continue
+			}
+
+			endpoints = append(endpoints, api.Endpoint{
+				Address: ipNet.IP.String(),
+				Port:    a.options.ListenPort,
+				Type:    "local",
+			})
+		}
+	}
+
+	return endpoints
+}

@@ -1,0 +1,35 @@
+[Unit]
+Description=Tailnet Control agent
+Documentation=https://github.com/mcgstrategic/tailnet-control
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+
+# run, not sync: a relayed peer needs the agent resident, because the agent is
+# what proxies its packets.
+ExecStart=/usr/local/bin/tailnet-agent run --apply --interval 1m
+
+Restart=always
+RestartSec=5
+
+# The agent manages a network interface and firewall rules, so it needs these.
+# Everything else is dropped.
+AmbientCapabilities=CAP_NET_ADMIN
+CapabilityBoundingSet=CAP_NET_ADMIN
+
+# The state file holds the WireGuard private key and the bearer credential.
+StateDirectory=tailnet-agent
+StateDirectoryMode=0700
+
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+
+[Install]
+WantedBy=multi-user.target
