@@ -38,7 +38,8 @@ address. This was verified between two network namespaces with **no route
 between them** — a real WireGuard handshake and sustained traffic over the relay,
 0% packet loss.
 
-See [`docs/install.md`](docs/install.md) for getting machines onto the tailnet,
+See [`docs/deployment.md`](docs/deployment.md) for hosting options,
+[`docs/install.md`](docs/install.md) for getting machines onto the tailnet,
 and [`docs/home-server.md`](docs/home-server.md) for reaching a home machine
 without exposing SSH.
 

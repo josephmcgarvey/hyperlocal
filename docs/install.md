@@ -3,7 +3,8 @@
 Getting Linux and Windows machines onto the tailnet.
 
 For the specific case of reaching a home server and closing off SSH, see
-[`home-server.md`](home-server.md).
+[`home-server.md`](home-server.md). For where to host the control plane and
+relay, see [`deployment.md`](deployment.md).
 
 ## Platform support
 

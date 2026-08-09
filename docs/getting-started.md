@@ -52,6 +52,11 @@ another country.
 You need a Linux server with a public IP address and a domain name pointing at
 it. Any cheap VPS works. This guide uses Ubuntu 24.04.
 
+> **Prefer managed hosting?** [`deployment.md`](deployment.md) covers running the
+> control plane on Laravel Cloud instead, which skips this entire part — no
+> nginx, no certbot, no systemd — and puts the relay on a RunCloud server. Come
+> back at Part 2 once it is up.
+
 Log in over SSH, then work through the following.
 
 ## Step 1: Install the software
@@ -853,6 +858,7 @@ sudo systemctl restart tailnet-control-queue tailnet-control-scheduler
 
 # Where to go next
 
+- [`deployment.md`](deployment.md) — Laravel Cloud and RunCloud instead of a VPS
 - [`install.md`](install.md) — reference detail, platform differences
 - [`home-server.md`](home-server.md) — reaching a home machine and closing off SSH
 - [`api-v1.md`](api-v1.md) — the protocol, if you want to write your own tooling
