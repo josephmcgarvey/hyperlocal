@@ -1,0 +1,153 @@
+<?php
+
+namespace App\Filament\Pages;
+
+use App\Enums\AuditAction;
+use App\Models\SystemSetting;
+use App\Services\Audit\AuditRecorder;
+use BackedEnum;
+use Filament\Actions\Action;
+use Filament\Forms\Components\TextInput;
+use Filament\Notifications\Notification;
+use Filament\Pages\Page;
+use Filament\Schemas\Components\Section;
+use Filament\Schemas\Schema;
+use Filament\Support\Icons\Heroicon;
+use UnitEnum;
+
+/**
+ * Application settings that are not per-network.
+ *
+ * Values marked secret are stored encrypted, and their current value is never
+ * rendered back into the form — an empty secret field means "leave unchanged".
+ */
+class SystemSettings extends Page
+{
+    protected string $view = 'filament.pages.system-settings';
+
+    protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedCog6Tooth;
+
+    protected static string|UnitEnum|null $navigationGroup = 'Administration';
+
+    protected static ?string $title = 'System settings';
+
+    /**
+     * Keys handled by this page, and whether each is stored encrypted.
+     *
+     * @var array<string, bool>
+     */
+    private const KEYS = [
+        'relay.endpoint' => false,
+        'relay.health_url' => false,
+        'relay.shared_secret' => true,
+        'agent.minimum_version' => false,
+    ];
+
+    /**
+     * @var array<string, mixed>
+     */
+    public ?array $data = [];
+
+    public static function canAccess(): bool
+    {
+        return auth()->user()?->can('viewAny', SystemSetting::class) ?? false;
+    }
+
+    public function mount(): void
+    {
+        // Access is enforced by CanAuthorizeAccess, which calls canAccess() on
+        // mount and again on every Livewire hydration.
+        $this->getSchema('form')?->fill([
+            'relay.endpoint' => SystemSetting::read('relay.endpoint'),
+            'agent.minimum_version' => SystemSetting::read('agent.minimum_version'),
+            // Secrets are deliberately not read back into the form.
+            'relay.shared_secret' => null,
+        ]);
+    }
+
+    public function form(Schema $schema): Schema
+    {
+        return $schema
+            ->components([
+                Section::make('Relay')
+                    ->description('Used when two devices cannot reach each other directly. Configured here and monitored by Laravel; packet relaying itself happens in the relay service, never in PHP.')
+                    ->schema([
+                        TextInput::make('relay.endpoint')
+                            ->label('Relay endpoint')
+                            ->placeholder('relay.example.com:3478')
+                            ->maxLength(255)
+                            ->helperText('UDP address agents send relayed traffic and STUN requests to.'),
+
+                        TextInput::make('relay.health_url')
+                            ->label('Relay health URL')
+                            ->url()
+                            ->placeholder('http://relay.example.com:3479')
+                            ->maxLength(255)
+                            ->helperText('HTTP address this panel polls for relay status.'),
+
+                        TextInput::make('relay.shared_secret')
+                            ->label('Relay shared secret')
+                            ->password()
+                            ->revealable()
+                            ->maxLength(255)
+                            ->helperText(
+                                SystemSetting::query()->whereKey('relay.shared_secret')->exists()
+                                    ? 'A secret is stored. Leave blank to keep it. Devices never receive this — each gets a token derived from it.'
+                                    : 'No secret stored yet. Devices never receive it directly.'
+                            ),
+                    ])->columns(2),
+
+                Section::make('Agents')->schema([
+                    TextInput::make('agent.minimum_version')
+                        ->label('Minimum agent version')
+                        ->placeholder('0.1.0')
+                        ->maxLength(32)
+                        ->helperText('Surfaced in the agent overview so out-of-date devices are visible.'),
+                ]),
+            ])
+            ->statePath('data');
+    }
+
+    public function save(): void
+    {
+        abort_unless(static::canAccess(), 403);
+
+        $data = $this->getSchema('form')?->getState() ?? [];
+        $changed = [];
+
+        foreach (self::KEYS as $key => $encrypted) {
+            $value = data_get($data, $key);
+
+            // An empty secret means "keep what is stored", so it is skipped
+            // rather than overwriting a real secret with nothing.
+            if ($encrypted && blank($value)) {
+                continue;
+            }
+
+            SystemSetting::write($key, $value, $encrypted);
+
+            // Only the key name is recorded; the recorder redacts values, and
+            // secrets are never described here in the first place.
+            $changed[] = $key;
+        }
+
+        app(AuditRecorder::class)->record(
+            AuditAction::SettingChanged,
+            changes: ['after' => ['keys' => $changed]],
+        );
+
+        Notification::make()->title('Settings saved')->success()->send();
+    }
+
+    /**
+     * @return array<Action>
+     */
+    protected function getFormActions(): array
+    {
+        return [
+            Action::make('save')
+                ->label('Save settings')
+                ->submit('save'),
+        ];
+    }
+}

@@ -1,0 +1,84 @@
+<?php
+
+namespace App\Http\Controllers\Api\V1;
+
+use App\Enums\EndpointType;
+use App\Http\Controllers\Api\V1\Concerns\ResolvesAuthenticatedDevice;
+use App\Http\Controllers\Controller;
+use App\Http\Requests\Api\V1\HeartbeatRequest;
+use App\Http\Resources\Api\V1\DeviceResource;
+use App\Models\Device;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
+
+class HeartbeatController extends Controller
+{
+    use ResolvesAuthenticatedDevice;
+
+    public function __invoke(HeartbeatRequest $request): JsonResponse
+    {
+        $device = $this->authenticatedDevice($request);
+
+        $reportedAt = $request->date('reported_at') ?? Carbon::now();
+
+        // Replay protection: a heartbeat older than the one already recorded is
+        // either a duplicate in flight or a replayed capture. Either way it must
+        // not roll the device's state backwards.
+        if ($device->last_seen_at !== null && $reportedAt->lt($device->last_seen_at)) {
+            return response()->json([
+                'message' => 'A more recent heartbeat has already been recorded.',
+            ], 409);
+        }
+
+        DB::transaction(function () use ($request, $device, $reportedAt) {
+            $device->forceFill(array_filter([
+                'last_seen_at' => $reportedAt,
+                'agent_version' => $request->input('agent_version') ?: $device->agent_version,
+                'os_version' => $request->input('os_version') ?: $device->os_version,
+            ]))->save();
+
+            $this->recordEndpoints($request, $device, $reportedAt);
+        });
+
+        return response()->json([
+            'data' => (new DeviceResource($device->fresh()))->toArray($request),
+        ]);
+    }
+
+    /**
+     * Store the addresses the agent reported, plus the address we observed the
+     * request arriving from — the latter is what NAT traversal needs and the
+     * agent cannot know it for itself.
+     */
+    private function recordEndpoints(HeartbeatRequest $request, Device $device, Carbon $reportedAt): void
+    {
+        foreach ($request->input('endpoints', []) as $endpoint) {
+            $device->endpoints()->updateOrCreate(
+                [
+                    'address' => $endpoint['address'],
+                    'port' => $endpoint['port'],
+                ],
+                [
+                    'type' => $endpoint['type'] ?? EndpointType::Local->value,
+                    'priority' => $endpoint['priority'] ?? 0,
+                    'observed_at' => $reportedAt,
+                ],
+            );
+        }
+
+        $observedIp = $request->ip();
+        $firstPort = $request->input('endpoints.0.port');
+
+        if ($observedIp !== null && $firstPort !== null) {
+            $device->endpoints()->updateOrCreate(
+                ['address' => $observedIp, 'port' => $firstPort],
+                [
+                    'type' => EndpointType::Observed,
+                    'priority' => 10,
+                    'observed_at' => $reportedAt,
+                ],
+            );
+        }
+    }
+}
