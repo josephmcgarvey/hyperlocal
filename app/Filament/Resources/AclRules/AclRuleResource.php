@@ -96,7 +96,7 @@ class AclRuleResource extends Resource
                 TagsInput::make('ports')
                     ->helperText('Leave empty for all ports.')
                     ->placeholder('22')
-                    ->visible(fn (Get $get) => AclProtocol::tryFrom((string) $get('protocol'))?->supportsPorts() ?? false),
+                    ->visible(fn (Get $get) => self::protocolFrom($get('protocol'))?->supportsPorts() ?? false),
 
                 TextInput::make('comment')
                     ->maxLength(255)
@@ -130,6 +130,22 @@ class AclRuleResource extends Resource
             ->defaultSort('position')
             ->emptyStateHeading('No ACL rules')
             ->emptyStateDescription('With no rules, all traffic between devices is denied.');
+    }
+
+    /**
+     * Resolve the protocol from live form state.
+     *
+     * The field holds an enum instance when it is showing its default or an
+     * existing record, and a plain string once the user has picked something.
+     * Casting an enum to string throws, so both shapes have to be handled.
+     */
+    private static function protocolFrom(mixed $state): ?AclProtocol
+    {
+        if ($state instanceof AclProtocol) {
+            return $state;
+        }
+
+        return is_scalar($state) ? AclProtocol::tryFrom((string) $state) : null;
     }
 
     /**
