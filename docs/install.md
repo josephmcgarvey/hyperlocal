@@ -138,7 +138,11 @@ Install [WireGuard for Windows](https://www.wireguard.com/install/) first. It
 provides the signed kernel driver plus `wireguard.exe` and `wg.exe`, which the
 agent drives. Make sure `C:\Program Files\WireGuard` is on `PATH`.
 
-Then, from an **elevated** PowerShell prompt:
+The agent is a command-line tool rather than a graphical installer, so it is
+run from a shell. Double-clicking the `.exe` opens a console, prints its usage
+and closes again — expected, not a fault.
+
+From an **elevated** PowerShell prompt:
 
 ```powershell
 .\agent\scripts\install.ps1 `

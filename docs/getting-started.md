@@ -613,7 +613,12 @@ wg version
 New-Item -ItemType Directory -Force -Path 'C:\Program Files\Tailnet Agent'
 ```
 
-**4. Join the network:**
+**4. Join the network.**
+
+> `tailnet-agent.exe` is a command-line tool, not an installer. Double-clicking
+> it opens a console, prints its usage and closes again immediately — nothing is
+> broken, it simply has nothing to do without arguments. Run it from PowerShell
+> as shown below.
 
 ```powershell
 cd 'C:\Program Files\Tailnet Agent'

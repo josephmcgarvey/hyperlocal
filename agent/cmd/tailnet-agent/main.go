@@ -47,6 +47,11 @@ Flags:
 func main() {
 	if err := run(); err != nil {
 		fmt.Fprintln(os.Stderr, "error:", err)
+
+		// A double-clicked window closes the instant this returns, taking the
+		// message with it.
+		pauseIfLaunchedByExplorer()
+
 		os.Exit(1)
 	}
 }
