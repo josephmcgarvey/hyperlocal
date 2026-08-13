@@ -126,13 +126,36 @@ Agents send credentials to this host on every heartbeat, so it must be HTTPS.
 
 ## 7. Create your account
 
-Open a Cloud shell for the environment, or use the Cloud CLI:
+`make:filament-user` prompts for input, which there is nobody to give in a Cloud
+shell. It does accept flags, but it knows nothing about roles, so it would leave
+you an operator and need a second command to promote.
+
+One command does both. Open a Cloud shell for the environment, or use the Cloud
+CLI, and run:
 
 ```bash
-php artisan make:filament-user
-
-php artisan tinker --execute="App\Models\User::where('email','you@example.com')->update(['role'=>'admin']);"
+ADMIN_NAME='Your Name' ADMIN_EMAIL='you@example.com' ADMIN_PASSWORD='a-strong-password' \
+  php artisan tinker --execute="App\Models\User::updateOrCreate(['email'=>env('ADMIN_EMAIL')],['name'=>env('ADMIN_NAME'),'password'=>env('ADMIN_PASSWORD'),'role'=>'admin']);"
 ```
+
+The password is passed through the environment rather than written into the
+command, so it stays out of shell history and out of the process list.
+
+`env()` still resolves here even though the deploy commands run `config:cache`.
+Laravel stops loading `.env` once config is cached, but a variable exported into
+the actual process environment is still found — which is how these are being
+supplied.
+
+You do not need to hash the password. The `User` model casts `password` to
+`hashed`, so assigning the plaintext hashes it.
+
+Re-running is safe: `updateOrCreate` matches on the email address, so a second
+run resets the password rather than failing on the unique constraint. That is
+the way back in if you lock yourself out.
+
+> **Do not put this in your deploy commands.** It would run on every deploy and
+> reset the password each time. Run it once after the first deploy, then remove
+> the environment variables.
 
 Then sign in at `https://tailnet.yourdomain.com/admin`.
 
