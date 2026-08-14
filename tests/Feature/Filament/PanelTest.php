@@ -295,3 +295,27 @@ it('encrypts a secret setting at rest', function () {
         ->and($stored->is_encrypted)->toBeTrue()
         ->and(SystemSetting::read('relay.shared_secret'))->toBe('brand-new-secret');
 });
+
+/*
+|--------------------------------------------------------------------------
+| Branding
+|--------------------------------------------------------------------------
+*/
+
+it('presents itself as Hyperlocal', function () {
+    // The product name people see is deliberately separate from the repository
+    // and binary names, which are still tailnet-*.
+    expect(Filament::getPanel('admin')->getBrandName())->toBe('Hyperlocal');
+});
+
+it('keeps its name even if APP_NAME is changed', function () {
+    config(['app.name' => 'Something Else']);
+
+    expect(Filament::getPanel('admin')->getBrandName())->toBe('Hyperlocal');
+});
+
+it('shows the product name on the sign-in page', function () {
+    $this->get('/admin/login')
+        ->assertOk()
+        ->assertSee('Hyperlocal', escape: false);
+});

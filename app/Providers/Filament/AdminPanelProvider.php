@@ -28,6 +28,16 @@ class AdminPanelProvider extends PanelProvider
             ->default()
             ->id('admin')
             ->path('admin')
+
+            // The product is called Hyperlocal wherever a person sees it. The
+            // repository, binaries and service names are still tailnet-*, and
+            // deliberately so — renaming those touches the Go module path, the
+            // firewall table, the database and every deployed unit file.
+            //
+            // Stated here rather than left to APP_NAME so the interface keeps
+            // its name even if that environment variable is changed.
+            ->brandName('Hyperlocal')
+
             ->login()
             ->colors([
                 'primary' => Color::Amber,
