@@ -101,7 +101,7 @@ and re-tests the direct path every ten minutes.
 From outside your home network:
 
 ```bash
-ssh you@100.100.0.2        # the tailnet address, not the public one
+ssh you@100.100.0.2        # the private address, not the public one
 ```
 
 **Do not close SSH on the router until this has survived a disconnect and
@@ -112,7 +112,7 @@ Once it holds:
 
 - Remove the port 22 forward on your router.
 - If you forwarded UDP 41641 for WireGuard, keep that.
-- Optionally bind `sshd` to the tailnet address only, so it is not listening on
+- Optionally bind `sshd` to the private address only, so it is not listening on
   your LAN either: `ListenAddress 100.100.0.2`.
 
 ## What is enforced, and what is not

@@ -69,7 +69,7 @@ columns with `family()` check constraints. It will not run on MySQL.
 In **General Settings → Environment Variables**:
 
 ```ini
-APP_NAME="Tailnet Control"
+APP_NAME="Hyperlocal"
 APP_ENV=production
 APP_DEBUG=false
 APP_URL=https://tailnet.yourdomain.com
@@ -411,7 +411,7 @@ only the source of the binary changes.
 1. The panel loads over HTTPS and you can sign in.
 2. **Devices** shows machines as they enrol.
 3. If you set up the relay, the dashboard shows it as **Available**.
-4. Two machines can reach each other on their tailnet addresses.
+4. Two machines can reach each other on their private addresses.
 5. On a machine, `sudo wg show` reports a recent handshake.
 
 If a device shows a relayed connection you did not expect, its direct path is

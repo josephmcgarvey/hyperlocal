@@ -1,4 +1,4 @@
-# Tailnet Control
+# Hyperlocal
 
 A self-hosted control plane for private device networking — register development
 machines, control their membership of a private network, and reach them over SSH
@@ -39,7 +39,7 @@ between them** — a real WireGuard handshake and sustained traffic over the rel
 0% packet loss.
 
 See [`docs/deployment.md`](docs/deployment.md) for hosting options,
-[`docs/install.md`](docs/install.md) for getting machines onto the tailnet,
+[`docs/install.md`](docs/install.md) for getting machines onto the network,
 and [`docs/home-server.md`](docs/home-server.md) for reaching a home machine
 without exposing SSH.
 

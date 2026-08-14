@@ -68,7 +68,7 @@ the supplied one in a single transaction; `setconf` tears the peer set down and
 rebuilds it, dropping every live session on each poll.
 
 Addresses are assigned with the network's pool prefix rather than `/32`, so the
-kernel installs a route covering the whole tailnet.
+kernel installs a route covering the whole network.
 
 The agent skips reapplying when the revision has not changed, and acknowledges
 each revision as `applied` or `failed` — so a device stuck on a bad

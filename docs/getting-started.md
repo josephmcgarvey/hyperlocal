@@ -40,8 +40,8 @@ another country.
 |---|---|
 | **Control plane** | The server that decides things but carries no traffic |
 | **Agent** | The program on each machine that applies the decisions |
-| **Tailnet** | Your private network as a whole |
-| **Peer** | Another machine on your tailnet |
+| **Network** | Your private network as a whole |
+| **Peer** | Another machine on your network |
 | **ACL** | The rules for who may talk to whom |
 | **Enrollment token** | A short-lived password used once to join a machine |
 
@@ -159,7 +159,7 @@ nano .env
 Change these lines (leave everything else alone):
 
 ```ini
-APP_NAME="Tailnet Control"
+APP_NAME="Hyperlocal"
 APP_ENV=production
 APP_DEBUG=false
 APP_URL=https://tailnet.yourdomain.com
@@ -271,7 +271,7 @@ sudo nano /etc/systemd/system/tailnet-control-queue.service
 
 ```ini
 [Unit]
-Description=Tailnet Control queue worker
+Description=Hyperlocal queue worker
 After=network.target postgresql.service
 
 [Service]
@@ -292,7 +292,7 @@ sudo nano /etc/systemd/system/tailnet-control-scheduler.service
 
 ```ini
 [Unit]
-Description=Tailnet Control scheduler
+Description=Hyperlocal scheduler
 After=network.target postgresql.service
 
 [Service]

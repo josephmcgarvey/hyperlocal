@@ -1,6 +1,6 @@
 # Installing the agent
 
-Getting Linux and Windows machines onto the tailnet.
+Getting Linux and Windows machines onto the network.
 
 For the specific case of reaching a home server and closing off SSH, see
 [`home-server.md`](home-server.md). For where to host the control plane and
@@ -18,7 +18,7 @@ One of those needs explaining.
 
 **Windows does not enforce the outbound half of your ACL.** Windows Firewall
 gives an explicit block precedence over an explicit allow, so the "block the
-tailnet range, then permit these flows" shape that nftables expresses directly
+private range, then permit these flows" shape that nftables expresses directly
 cannot be built — a blanket block would swallow every allow and cut the tunnel
 off entirely. Inbound needs no such trick, because Windows already blocks
 unsolicited inbound by default, so adding allows for the granted flows leaves
@@ -183,7 +183,7 @@ On any device:
 tailnet-agent status
 ```
 
-Then from one machine to another, using the tailnet addresses shown in the panel:
+Then from one machine to another, using the private addresses shown in the panel:
 
 ```bash
 ping 100.100.0.3
