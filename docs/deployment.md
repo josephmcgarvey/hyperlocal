@@ -259,14 +259,14 @@ window regardless of this project.
 **Perform these steps on:** the relay server, over SSH.
 
 Create a directory for the relay and download the binary into it. Replace
-`v0.1.1` with the release you intend to run.
+`v0.2.0` with the release you intend to run.
 
 ```bash
 sudo mkdir -p /opt/hyperlocal-relay
 cd /opt/hyperlocal-relay
 
 sudo curl -fsSL -o hyperlocal-relay \
-  https://github.com/josephmcgarvey/hyperlocal-control/releases/download/v0.1.1/hyperlocal-relay-linux-amd64
+  https://github.com/josephmcgarvey/hyperlocal-control/releases/download/v0.2.0/hyperlocal-relay-linux-amd64
 
 sudo chmod +x hyperlocal-relay
 ```
@@ -275,7 +275,7 @@ Because this repository is private, an unauthenticated download will fail. Use
 the GitHub CLI instead.
 
 ```bash
-sudo gh release download v0.1.1 \
+sudo gh release download v0.2.0 \
   --repo josephmcgarvey/hyperlocal-control \
   --pattern 'hyperlocal-relay-linux-amd64' \
   --output /opt/hyperlocal-relay/hyperlocal-relay
@@ -448,8 +448,8 @@ binaries are built by CI rather than on the control plane.
 Tag a release and push the tag.
 
 ```bash
-git tag v0.1.1
-git push origin v0.1.1
+git tag v0.2.0
+git push origin v0.2.0
 ```
 
 The workflow in `.github/workflows/release.yml` runs the test suite, builds the
@@ -463,14 +463,14 @@ Download the binary that matches the machine's platform.
 ```bash
 # Linux
 curl -fsSL -o hyperlocal-agent \
-  https://github.com/josephmcgarvey/hyperlocal-control/releases/download/v0.1.1/hyperlocal-agent-linux-amd64
+  https://github.com/josephmcgarvey/hyperlocal-control/releases/download/v0.2.0/hyperlocal-agent-linux-amd64
 chmod +x hyperlocal-agent
 ```
 
 ```powershell
 # Windows
 Invoke-WebRequest -OutFile hyperlocal-agent.exe `
-  https://github.com/josephmcgarvey/hyperlocal-control/releases/download/v0.1.1/hyperlocal-agent-windows-amd64.exe
+  https://github.com/josephmcgarvey/hyperlocal-control/releases/download/v0.2.0/hyperlocal-agent-windows-amd64.exe
 ```
 
 Because this repository is private, use `gh release download` instead of an
