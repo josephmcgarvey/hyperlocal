@@ -16,7 +16,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/mcgstrategic/tailnet-control/agent/internal/relayproto"
+	"github.com/mcgstrategic/hyperlocal-control/agent/internal/relayproto"
 )
 
 // SessionTTL is how long a registration survives without traffic.

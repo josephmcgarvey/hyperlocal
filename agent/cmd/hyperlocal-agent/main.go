@@ -1,4 +1,4 @@
-// Command tailnet-agent is the device-side agent for tailnet-control.
+// Command hyperlocal-agent is the device-side agent for hyperlocal-control.
 //
 // It enrols a machine, generates and owns its WireGuard private key locally,
 // polls the control plane for compiled configuration, applies it, and reports
@@ -16,21 +16,21 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/mcgstrategic/tailnet-control/agent/internal/agent"
-	"github.com/mcgstrategic/tailnet-control/agent/internal/firewall"
-	"github.com/mcgstrategic/tailnet-control/agent/internal/state"
-	"github.com/mcgstrategic/tailnet-control/agent/internal/wgconf"
+	"github.com/mcgstrategic/hyperlocal-control/agent/internal/agent"
+	"github.com/mcgstrategic/hyperlocal-control/agent/internal/firewall"
+	"github.com/mcgstrategic/hyperlocal-control/agent/internal/state"
+	"github.com/mcgstrategic/hyperlocal-control/agent/internal/wgconf"
 )
 
-const usage = `tailnet-agent %s
+const usage = `hyperlocal-agent %s
 
 Usage:
-  tailnet-agent enroll --server URL --token TOKEN [flags]
-  tailnet-agent run [flags]
-  tailnet-agent sync [flags]
-  tailnet-agent status
-  tailnet-agent rotate-key
-  tailnet-agent logout
+  hyperlocal-agent enroll --server URL --token TOKEN [flags]
+  hyperlocal-agent run [flags]
+  hyperlocal-agent sync [flags]
+  hyperlocal-agent status
+  hyperlocal-agent rotate-key
+  hyperlocal-agent logout
 
 Flags:
   --server URL       Control plane base URL
@@ -57,7 +57,7 @@ func main() {
 }
 
 func run() error {
-	flags := flag.NewFlagSet("tailnet-agent", flag.ExitOnError)
+	flags := flag.NewFlagSet("hyperlocal-agent", flag.ExitOnError)
 
 	server := flags.String("server", "", "control plane base URL")
 	token := flags.String("token", "", "enrollment token")

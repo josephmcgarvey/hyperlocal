@@ -92,7 +92,7 @@ func TestApplyAssignsTheAddressWithThePoolPrefix(t *testing.T) {
 
 	joined := strings.Join(runner.commands(), "\n")
 
-	// The pool prefix, not /32, so the kernel routes the whole tailnet over the
+	// The pool prefix, not /32, so the kernel routes the whole hyperlocal over the
 	// interface rather than just this device's own address.
 	if !strings.Contains(joined, "ip address replace 100.100.0.1/24 dev wg-test") {
 		t.Errorf("IPv4 address was not assigned with the pool prefix:\n%s", joined)

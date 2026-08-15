@@ -10,15 +10,15 @@
 # Usage:  sudo ./agent/scripts/tunnel-demo.sh [up|down]
 #
 # Requires: wireguard-tools, a control plane listening on 0.0.0.0, and a
-# reusable enrollment token in $TAILNET_TOKEN.
+# reusable enrollment token in $HYPERLOCAL_TOKEN.
 
 set -euo pipefail
 
 BRIDGE=br-tn
 HOST_IP=10.200.0.1
-SERVER=${TAILNET_SERVER:-http://${HOST_IP}:8000}
-STATE_ROOT=${TAILNET_STATE_ROOT:-/tmp/tailnet-demo}
-AGENT=${TAILNET_AGENT:-./bin/tailnet-agent}
+SERVER=${HYPERLOCAL_SERVER:-http://${HOST_IP}:8000}
+STATE_ROOT=${HYPERLOCAL_STATE_ROOT:-/tmp/hyperlocal-demo}
+AGENT=${HYPERLOCAL_AGENT:-./bin/hyperlocal-agent}
 
 down() {
     ip netns del tna 2>/dev/null || true
@@ -29,8 +29,8 @@ down() {
 }
 
 up() {
-    if [[ -z "${TAILNET_TOKEN:-}" ]]; then
-        echo "set TAILNET_TOKEN to a reusable enrollment token with at least 2 uses" >&2
+    if [[ -z "${HYPERLOCAL_TOKEN:-}" ]]; then
+        echo "set HYPERLOCAL_TOKEN to a reusable enrollment token with at least 2 uses" >&2
         exit 1
     fi
 
@@ -60,7 +60,7 @@ up() {
     for ns in tna tnb; do
         ip netns exec "$ns" "$AGENT" enroll \
             --server "$SERVER" \
-            --token "$TAILNET_TOKEN" \
+            --token "$HYPERLOCAL_TOKEN" \
             --state-dir "$STATE_ROOT/$ns" \
             --ssh-user dev
     done
@@ -69,7 +69,7 @@ up() {
     echo "Approve both devices in the admin panel, then run:"
     echo "  sudo ip netns exec tna $AGENT sync --apply --state-dir $STATE_ROOT/tna"
     echo "  sudo ip netns exec tnb $AGENT sync --apply --state-dir $STATE_ROOT/tnb"
-    echo "  sudo ip netns exec tna ping <the other device's tailnet address>"
+    echo "  sudo ip netns exec tna ping <the other device's hyperlocal address>"
 }
 
 case "${1:-up}" in

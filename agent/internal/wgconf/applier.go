@@ -126,7 +126,7 @@ func (a *WireGuardApplier) ensureLink(ctx context.Context) error {
 // rather than an error.
 //
 // The prefix comes from the network's pool, not /32, so the kernel installs a
-// route covering every peer in the tailnet.
+// route covering every peer in the hyperlocal.
 func (a *WireGuardApplier) applyAddress(ctx context.Context, address, poolCIDR string) error {
 	if address == "" {
 		return nil
@@ -171,7 +171,7 @@ func defaultPrefixFor(address string) string {
 // rather than being chmodded after the fact, and removed as soon as wg has read
 // it.
 func writeTempConfig(cfg Config) (string, func(), error) {
-	file, err := os.CreateTemp("", "tailnet-wg-*.conf")
+	file, err := os.CreateTemp("", "hyperlocal-wg-*.conf")
 	if err != nil {
 		return "", func() {}, fmt.Errorf("creating temporary configuration: %w", err)
 	}

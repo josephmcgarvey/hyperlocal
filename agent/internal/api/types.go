@@ -1,4 +1,4 @@
-// Package api is the client for the tailnet-control agent protocol.
+// Package api is the client for the hyperlocal-control agent protocol.
 //
 // The wire types are declared here rather than reused from anywhere else, so a
 // change to the server's internal models cannot silently change the contract.

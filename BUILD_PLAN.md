@@ -1,4 +1,4 @@
-# Claude Project Brief: Tailnet Control
+# Claude Project Brief: Hyperlocal
 
 ## Mission
 
@@ -172,7 +172,7 @@ npm run build
 ## Local operations
 
 ```bash
-cd /home/exedev/tailnet-control
+cd /home/exedev/hyperlocal-control
 
 # Create the first Filament operator interactively
 php artisan make:filament-user
@@ -190,9 +190,9 @@ npm run dev
 npm run build
 
 # Services
-sudo systemctl status tailnet-control tailnet-control-queue tailnet-control-scheduler
-sudo systemctl restart tailnet-control tailnet-control-queue tailnet-control-scheduler
-journalctl -u tailnet-control -f
+sudo systemctl status hyperlocal-control hyperlocal-control-queue hyperlocal-control-scheduler
+sudo systemctl restart hyperlocal-control hyperlocal-control-queue hyperlocal-control-scheduler
+journalctl -u hyperlocal-control -f
 ```
 
 ## Definition of the first usable milestone

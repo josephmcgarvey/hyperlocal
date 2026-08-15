@@ -12,7 +12,7 @@ use Filament\Widgets\StatsOverviewWidget\Stat;
 /**
  * Relay availability and usage.
  *
- * Hidden entirely when no relay is configured, so a tailnet that only ever
+ * Hidden entirely when no relay is configured, so a hyperlocal that only ever
  * makes direct connections is not nagged about a component it does not use.
  */
 class RelayStatus extends StatsOverviewWidget

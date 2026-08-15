@@ -1,6 +1,6 @@
 [Unit]
-Description=Tailnet Control agent
-Documentation=https://github.com/mcgstrategic/tailnet-control
+Description=Hyperlocal agent
+Documentation=https://github.com/mcgstrategic/hyperlocal-control
 After=network-online.target
 Wants=network-online.target
 
@@ -9,7 +9,7 @@ Type=simple
 
 # run, not sync: a relayed peer needs the agent resident, because the agent is
 # what proxies its packets.
-ExecStart=/usr/local/bin/tailnet-agent run --apply --interval 1m
+ExecStart=/usr/local/bin/hyperlocal-agent run --apply --interval 1m
 
 Restart=always
 RestartSec=5
@@ -20,7 +20,7 @@ AmbientCapabilities=CAP_NET_ADMIN
 CapabilityBoundingSet=CAP_NET_ADMIN
 
 # The state file holds the WireGuard private key and the bearer credential.
-StateDirectory=tailnet-agent
+StateDirectory=hyperlocal-agent
 StateDirectoryMode=0700
 
 NoNewPrivileges=yes

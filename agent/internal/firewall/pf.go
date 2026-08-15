@@ -12,7 +12,7 @@ import (
 //
 // Everything is loaded into this anchor so the agent can replace its whole
 // ruleset without reading or disturbing the machine's main pf configuration.
-const AnchorName = "tailnet"
+const AnchorName = "hyperlocal"
 
 // RenderPf produces a pf ruleset for the tunnel.
 //

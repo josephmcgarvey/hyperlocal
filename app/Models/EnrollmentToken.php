@@ -57,7 +57,7 @@ class EnrollmentToken extends Model
      */
     public static function generatePlaintext(): string
     {
-        return 'tnc_'.Str::random(8).Str::random(32);
+        return 'hl_'.Str::random(8).Str::random(32);
     }
 
     /**

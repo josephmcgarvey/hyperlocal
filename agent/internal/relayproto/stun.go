@@ -10,7 +10,7 @@ import (
 // A deliberately small slice of RFC 5389: Binding Request and Binding Success
 // Response with an XOR-MAPPED-ADDRESS. That is the whole of what "what do I
 // look like from out there?" requires, and implementing it here means the
-// tailnet does not depend on a third party's STUN server being reachable.
+// hyperlocal does not depend on a third party's STUN server being reachable.
 
 const (
 	stunBindingRequest uint16 = 0x0001

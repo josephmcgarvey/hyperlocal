@@ -17,7 +17,7 @@ import (
 // Everything lives in its own table so the agent can replace its entire
 // ruleset without reading, understanding or disturbing whatever else the
 // machine's firewall is doing.
-const TableName = "tailnet"
+const TableName = "hyperlocal"
 
 // Grant is one permitted class of traffic.
 type Grant struct {

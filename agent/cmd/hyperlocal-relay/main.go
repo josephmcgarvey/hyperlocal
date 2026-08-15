@@ -1,4 +1,4 @@
-// Command tailnet-relay forwards WireGuard traffic between devices that cannot
+// Command hyperlocal-relay forwards WireGuard traffic between devices that cannot
 // reach each other directly, and answers STUN binding requests.
 //
 // It carries only WireGuard-encrypted payloads, so it can read nothing it
@@ -20,19 +20,19 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/mcgstrategic/tailnet-control/agent/internal/relayserver"
+	"github.com/mcgstrategic/hyperlocal-control/agent/internal/relayserver"
 )
 
-const usage = `tailnet-relay
+const usage = `hyperlocal-relay
 
 Usage:
-  tailnet-relay --secret SECRET [flags]
+  hyperlocal-relay --secret SECRET [flags]
 
 Flags:
   --listen ADDR    UDP address for relay and STUN traffic (default :3478)
   --health ADDR    HTTP address for health and statistics (default :3479)
   --secret SECRET  Shared secret issued by the control plane. May also be
-                   supplied as TAILNET_RELAY_SECRET, which keeps it out of the
+                   supplied as HYPERLOCAL_RELAY_SECRET, which keeps it out of the
                    process list.
   --verbose        Log at debug level
 `
@@ -54,7 +54,7 @@ func run() error {
 	flag.Parse()
 
 	// Preferring the environment keeps the secret out of `ps` output.
-	if fromEnv := os.Getenv("TAILNET_RELAY_SECRET"); fromEnv != "" {
+	if fromEnv := os.Getenv("HYPERLOCAL_RELAY_SECRET"); fromEnv != "" {
 		*secret = fromEnv
 	}
 

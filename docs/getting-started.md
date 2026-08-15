@@ -143,15 +143,15 @@ applied. Run `sudo apt update` again and reinstall.
 PostgreSQL requires a database and a database user for the application.
 
 ```bash
-sudo -u postgres createuser tailnet_app --pwprompt
-sudo -u postgres createdb tailnet_control -O tailnet_app
+sudo -u postgres createuser hyperlocal_app --pwprompt
+sudo -u postgres createdb hyperlocal_control -O hyperlocal_app
 ```
 
 The first command prompts you for a password. **Choose a strong password and
 record it**, because you must enter it in Step 4.
 
-The `-O tailnet_app` option makes that user the owner of the database, which is
-what allows the application to create its own tables during migration.
+The `-O hyperlocal_app` option makes that user the owner of the database, which
+is what allows the application to create its own tables during migration.
 
 ## Step 3: Obtain the code
 
@@ -163,8 +163,8 @@ sudo mkdir -p /var/www
 sudo chown $USER:$USER /var/www
 cd /var/www
 
-git clone https://github.com/josephmcgarvey/tailnet-control.git
-cd tailnet-control
+git clone https://github.com/josephmcgarvey/hyperlocal-control.git
+cd hyperlocal-control
 ```
 
 If the repository is private, GitHub will ask you to authenticate. The most
@@ -201,13 +201,13 @@ own domain name, and the database password you chose in Step 2.
 APP_NAME="Hyperlocal"
 APP_ENV=production
 APP_DEBUG=false
-APP_URL=https://tailnet.yourdomain.com
+APP_URL=https://hyperlocal.yourdomain.com
 
 DB_CONNECTION=pgsql
 DB_HOST=127.0.0.1
 DB_PORT=5432
-DB_DATABASE=tailnet_control
-DB_USERNAME=tailnet_app
+DB_DATABASE=hyperlocal_control
+DB_USERNAME=hyperlocal_app
 DB_PASSWORD=the-password-you-chose-in-step-2
 
 SESSION_SECURE_COOKIE=true
@@ -237,8 +237,8 @@ The web server runs as the `www-data` user and must be able to write the
 application's logs and caches.
 
 ```bash
-sudo chown -R www-data:www-data /var/www/tailnet-control/storage
-sudo chown -R www-data:www-data /var/www/tailnet-control/bootstrap/cache
+sudo chown -R www-data:www-data /var/www/hyperlocal-control/storage
+sudo chown -R www-data:www-data /var/www/hyperlocal-control/bootstrap/cache
 ```
 
 ## Step 6: Configure nginx
@@ -246,19 +246,19 @@ sudo chown -R www-data:www-data /var/www/tailnet-control/bootstrap/cache
 Create the site configuration file.
 
 ```bash
-sudo nano /etc/nginx/sites-available/tailnet-control
+sudo nano /etc/nginx/sites-available/hyperlocal-control
 ```
 
-Paste the following configuration into it, replacing `tailnet.yourdomain.com`
+Paste the following configuration into it, replacing `hyperlocal.yourdomain.com`
 with your own domain name.
 
 ```nginx
 server {
     listen 80;
-    server_name tailnet.yourdomain.com;
+    server_name hyperlocal.yourdomain.com;
 
     # Laravel serves every request through public/index.php
-    root /var/www/tailnet-control/public;
+    root /var/www/hyperlocal-control/public;
     index index.php;
 
     charset utf-8;
@@ -287,7 +287,7 @@ Enable the site, remove the default site, check the configuration for errors, an
 reload nginx.
 
 ```bash
-sudo ln -s /etc/nginx/sites-available/tailnet-control /etc/nginx/sites-enabled/
+sudo ln -s /etc/nginx/sites-available/hyperlocal-control /etc/nginx/sites-enabled/
 sudo rm -f /etc/nginx/sites-enabled/default
 sudo nginx -t          # reports any syntax errors
 sudo systemctl reload nginx
@@ -303,7 +303,7 @@ automatically.
 
 ```bash
 sudo apt install -y certbot python3-certbot-nginx
-sudo certbot --nginx -d tailnet.yourdomain.com
+sudo certbot --nginx -d hyperlocal.yourdomain.com
 ```
 
 Answer the prompts, and choose to redirect HTTP to HTTPS when you are asked.
@@ -322,7 +322,7 @@ idempotency records.
 Create the queue worker service.
 
 ```bash
-sudo nano /etc/systemd/system/tailnet-control-queue.service
+sudo nano /etc/systemd/system/hyperlocal-control-queue.service
 ```
 
 ```ini
@@ -333,7 +333,7 @@ After=network.target postgresql.service
 [Service]
 Type=simple
 User=www-data
-WorkingDirectory=/var/www/tailnet-control
+WorkingDirectory=/var/www/hyperlocal-control
 ExecStart=/usr/bin/php8.5 artisan queue:work --sleep=3 --tries=3 --max-time=3600
 Restart=always
 RestartSec=3
@@ -345,7 +345,7 @@ WantedBy=multi-user.target
 Then create the scheduler service.
 
 ```bash
-sudo nano /etc/systemd/system/tailnet-control-scheduler.service
+sudo nano /etc/systemd/system/hyperlocal-control-scheduler.service
 ```
 
 ```ini
@@ -356,7 +356,7 @@ After=network.target postgresql.service
 [Service]
 Type=simple
 User=www-data
-WorkingDirectory=/var/www/tailnet-control
+WorkingDirectory=/var/www/hyperlocal-control
 ExecStart=/usr/bin/php8.5 artisan schedule:work
 Restart=always
 RestartSec=3
@@ -369,8 +369,8 @@ Enable and start both services, then confirm that they are running.
 
 ```bash
 sudo systemctl daemon-reload
-sudo systemctl enable --now tailnet-control-queue tailnet-control-scheduler
-sudo systemctl status tailnet-control-queue --no-pager
+sudo systemctl enable --now hyperlocal-control-queue hyperlocal-control-scheduler
+sudo systemctl status hyperlocal-control-queue --no-pager
 ```
 
 The status output should report `active (running)`.
@@ -394,7 +394,7 @@ Create the account, which prompts you for a name, an email address and a
 password.
 
 ```bash
-cd /var/www/tailnet-control
+cd /var/www/hyperlocal-control
 php artisan make:filament-user
 ```
 
@@ -406,7 +406,7 @@ email address you just used.
 php artisan tinker --execute="App\Models\User::where('email','you@example.com')->update(['role'=>'admin']);"
 ```
 
-Open **https://tailnet.yourdomain.com/admin** in a browser and sign in.
+Open **https://hyperlocal.yourdomain.com/admin** in a browser and sign in.
 
 The control plane is now complete.
 
@@ -516,7 +516,7 @@ Each client machine requires the agent binary compiled for its operating system
 and processor architecture. Build all of them once, on the server.
 
 ```bash
-cd /var/www/tailnet-control/agent
+cd /var/www/hyperlocal-control/agent
 
 sudo apt install -y golang-go
 go version          # 1.22 or newer is required
@@ -526,18 +526,18 @@ ls ../dist/
 ```
 
 That produces a binary for every supported platform in
-`/var/www/tailnet-control/dist/`. Copy the appropriate one to each machine, as
-described in the sections that follow.
+`/var/www/hyperlocal-control/dist/`. Copy the appropriate one to each machine,
+as described in the sections that follow.
 
 The correct file for each platform is listed below.
 
 | Target machine | File |
 |---|---|
-| Linux, Intel or AMD processor | `tailnet-agent-linux-amd64` |
-| Linux, ARM processor, including Raspberry Pi | `tailnet-agent-linux-arm64` |
-| macOS, Apple Silicon | `tailnet-agent-darwin-arm64` |
-| macOS, Intel processor | `tailnet-agent-darwin-amd64` |
-| Windows, Intel or AMD processor | `tailnet-agent-windows-amd64.exe` |
+| Linux, Intel or AMD processor | `hyperlocal-agent-linux-amd64` |
+| Linux, ARM processor, including Raspberry Pi | `hyperlocal-agent-linux-arm64` |
+| macOS, Apple Silicon | `hyperlocal-agent-darwin-arm64` |
+| macOS, Intel processor | `hyperlocal-agent-darwin-amd64` |
+| Windows, Intel or AMD processor | `hyperlocal-agent-windows-amd64.exe` |
 
 > **The agent is a command-line program, not a graphical installer.** It is
 > operated from a terminal. On Windows in particular, double-clicking the
@@ -565,8 +565,8 @@ server. Substitute `-arm64` for `-amd64` if the machine is a Raspberry Pi or
 another ARM server.
 
 ```bash
-scp you@tailnet.yourdomain.com:/var/www/tailnet-control/dist/tailnet-agent-linux-amd64 .
-chmod +x tailnet-agent-linux-amd64
+scp you@hyperlocal.yourdomain.com:/var/www/hyperlocal-control/dist/hyperlocal-agent-linux-amd64 .
+chmod +x hyperlocal-agent-linux-amd64
 ```
 
 ### 3. Enrol the machine and install the binary
@@ -575,13 +575,13 @@ Enrol the machine using the token you created in Part 2, then install the binary
 to a permanent location.
 
 ```bash
-sudo ./tailnet-agent-linux-amd64 enroll \
-  --server https://tailnet.yourdomain.com \
-  --token tnc_paste-your-token-here \
+sudo ./hyperlocal-agent-linux-amd64 enroll \
+  --server https://hyperlocal.yourdomain.com \
+  --token hl_paste-your-token-here \
   --ssh-user $USER \
-  --state-dir /var/lib/tailnet-agent
+  --state-dir /var/lib/hyperlocal-agent
 
-sudo install -m 0755 tailnet-agent-linux-amd64 /usr/local/bin/tailnet-agent
+sudo install -m 0755 hyperlocal-agent-linux-amd64 /usr/local/bin/hyperlocal-agent
 ```
 
 The command prints the private address that has been allocated to this machine,
@@ -595,7 +595,7 @@ Create a systemd service unit so that the agent starts at boot and is restarted
 if it stops.
 
 ```bash
-sudo nano /etc/systemd/system/tailnet-agent.service
+sudo nano /etc/systemd/system/hyperlocal-agent.service
 ```
 
 ```ini
@@ -606,7 +606,7 @@ Wants=network-online.target
 
 [Service]
 Type=simple
-ExecStart=/usr/local/bin/tailnet-agent run --apply --interval 1m
+ExecStart=/usr/local/bin/hyperlocal-agent run --apply --interval 1m
 Restart=always
 RestartSec=5
 AmbientCapabilities=CAP_NET_ADMIN
@@ -617,7 +617,7 @@ WantedBy=multi-user.target
 
 ```bash
 sudo systemctl daemon-reload
-sudo systemctl enable --now tailnet-agent
+sudo systemctl enable --now hyperlocal-agent
 ```
 
 The `--apply` option is what instructs the agent to configure the machine. If it
@@ -651,8 +651,8 @@ sudo nano /etc/pf.conf
 Add the following two lines at the end of the file.
 
 ```
-anchor "tailnet"
-load anchor "tailnet" from "/etc/pf.anchors/tailnet"
+anchor "hyperlocal"
+load anchor "hyperlocal" from "/etc/pf.anchors/hyperlocal"
 ```
 
 Then reload the configuration and enable the packet filter.
@@ -670,13 +670,13 @@ enforced on this machine.
 Substitute `-amd64` for `-arm64` if the machine has an Intel processor.
 
 ```bash
-scp you@tailnet.yourdomain.com:/var/www/tailnet-control/dist/tailnet-agent-darwin-arm64 .
-chmod +x tailnet-agent-darwin-arm64
-sudo install -m 0755 tailnet-agent-darwin-arm64 /usr/local/bin/tailnet-agent
+scp you@hyperlocal.yourdomain.com:/var/www/hyperlocal-control/dist/hyperlocal-agent-darwin-arm64 .
+chmod +x hyperlocal-agent-darwin-arm64
+sudo install -m 0755 hyperlocal-agent-darwin-arm64 /usr/local/bin/hyperlocal-agent
 
-sudo tailnet-agent enroll \
-  --server https://tailnet.yourdomain.com \
-  --token tnc_paste-your-token-here \
+sudo hyperlocal-agent enroll \
+  --server https://hyperlocal.yourdomain.com \
+  --token hl_paste-your-token-here \
   --ssh-user $USER
 ```
 
@@ -685,7 +685,7 @@ sudo tailnet-agent enroll \
 Create a launchd daemon definition.
 
 ```bash
-sudo nano /Library/LaunchDaemons/com.mcgstrategic.tailnet-agent.plist
+sudo nano /Library/LaunchDaemons/com.mcgstrategic.hyperlocal-agent.plist
 ```
 
 ```xml
@@ -694,10 +694,10 @@ sudo nano /Library/LaunchDaemons/com.mcgstrategic.tailnet-agent.plist
 <plist version="1.0">
 <dict>
     <key>Label</key>
-    <string>com.mcgstrategic.tailnet-agent</string>
+    <string>com.mcgstrategic.hyperlocal-agent</string>
     <key>ProgramArguments</key>
     <array>
-        <string>/usr/local/bin/tailnet-agent</string>
+        <string>/usr/local/bin/hyperlocal-agent</string>
         <string>run</string>
         <string>--apply</string>
         <string>--interval</string>
@@ -706,14 +706,14 @@ sudo nano /Library/LaunchDaemons/com.mcgstrategic.tailnet-agent.plist
     <key>RunAtLoad</key><true/>
     <key>KeepAlive</key><true/>
     <key>UserName</key><string>root</string>
-    <key>StandardOutPath</key><string>/var/log/tailnet-agent.log</string>
-    <key>StandardErrorPath</key><string>/var/log/tailnet-agent.log</string>
+    <key>StandardOutPath</key><string>/var/log/hyperlocal-agent.log</string>
+    <key>StandardErrorPath</key><string>/var/log/hyperlocal-agent.log</string>
 </dict>
 </plist>
 ```
 
 ```bash
-sudo launchctl load -w /Library/LaunchDaemons/com.mcgstrategic.tailnet-agent.plist
+sudo launchctl load -w /Library/LaunchDaemons/com.mcgstrategic.hyperlocal-agent.plist
 ```
 
 The daemon runs as `root` because creating a utun device and loading packet
@@ -754,24 +754,24 @@ wg version
 ### 3. Copy the agent onto the machine
 
 Create the installation directory, then copy
-`tailnet-agent-windows-amd64.exe` from the server's `dist/` folder to
-`C:\Program Files\Tailnet Agent\tailnet-agent.exe`.
+`hyperlocal-agent-windows-amd64.exe` from the server's `dist/` folder to
+`C:\Program Files\Hyperlocal Agent\hyperlocal-agent.exe`.
 
 ```powershell
-New-Item -ItemType Directory -Force -Path 'C:\Program Files\Tailnet Agent'
+New-Item -ItemType Directory -Force -Path 'C:\Program Files\Hyperlocal Agent'
 ```
 
 If Windows reports that the file is blocked because it was downloaded from the
-internet, run `Unblock-File .\tailnet-agent.exe` before continuing.
+internet, run `Unblock-File .\hyperlocal-agent.exe` before continuing.
 
 ### 4. Enrol the machine
 
 ```powershell
-cd 'C:\Program Files\Tailnet Agent'
+cd 'C:\Program Files\Hyperlocal Agent'
 
-.\tailnet-agent.exe enroll `
-    --server https://tailnet.yourdomain.com `
-    --token tnc_paste-your-token-here `
+.\hyperlocal-agent.exe enroll `
+    --server https://hyperlocal.yourdomain.com `
+    --token hl_paste-your-token-here `
     --ssh-user $env:USERNAME
 ```
 
@@ -781,7 +781,7 @@ Register a scheduled task that runs the agent as the `SYSTEM` account at startup
 and restarts it if it fails.
 
 ```powershell
-$exe = 'C:\Program Files\Tailnet Agent\tailnet-agent.exe'
+$exe = 'C:\Program Files\Hyperlocal Agent\hyperlocal-agent.exe'
 $args = 'run --apply --interval 1m'
 
 $action = New-ScheduledTaskAction -Execute $exe -Argument $args
@@ -792,10 +792,10 @@ $settings = New-ScheduledTaskSettingsSet -RestartCount 999 `
     -RestartInterval (New-TimeSpan -Minutes 1) `
     -ExecutionTimeLimit ([TimeSpan]::Zero)
 
-Register-ScheduledTask -TaskName TailnetAgent -Action $action `
+Register-ScheduledTask -TaskName HyperlocalAgent -Action $action `
     -Trigger $trigger -Principal $principal -Settings $settings -Force
 
-Start-ScheduledTask -TaskName TailnetAgent
+Start-ScheduledTask -TaskName HyperlocalAgent
 ```
 
 > **Windows does not enforce the outbound half of your policy.** Windows Firewall
@@ -859,7 +859,7 @@ Run the following commands on any client machine to see what the agent believes
 about its own configuration, and whether a tunnel has been established.
 
 ```bash
-sudo tailnet-agent status     # the configuration in use; secrets are not printed
+sudo hyperlocal-agent status     # the configuration in use; secrets are not printed
 sudo wg show                  # tunnel state; look for "latest handshake"
 ```
 
@@ -908,7 +908,7 @@ Generate a shared secret and record it, because you must enter it into the admin
 panel in the next step.
 
 ```bash
-cd /var/www/tailnet-control
+cd /var/www/hyperlocal-control
 
 openssl rand -base64 32
 ```
@@ -916,7 +916,7 @@ openssl rand -base64 32
 Create the service definition, substituting the secret you just generated.
 
 ```bash
-sudo nano /etc/systemd/system/tailnet-relay.service
+sudo nano /etc/systemd/system/hyperlocal-relay.service
 ```
 
 ```ini
@@ -926,8 +926,8 @@ After=network.target
 
 [Service]
 Type=simple
-Environment=TAILNET_RELAY_SECRET=paste-the-generated-secret-here
-ExecStart=/var/www/tailnet-control/dist/tailnet-relay-linux-amd64 --listen 0.0.0.0:3478 --health 127.0.0.1:3479
+Environment=HYPERLOCAL_RELAY_SECRET=paste-the-generated-secret-here
+ExecStart=/var/www/hyperlocal-control/dist/hyperlocal-relay-linux-amd64 --listen 0.0.0.0:3478 --health 127.0.0.1:3479
 Restart=always
 RestartSec=5
 
@@ -939,7 +939,7 @@ Enable the service and open the port it listens on.
 
 ```bash
 sudo systemctl daemon-reload
-sudo systemctl enable --now tailnet-relay
+sudo systemctl enable --now hyperlocal-relay
 sudo ufw allow 3478/udp
 ```
 
@@ -958,7 +958,7 @@ Navigate to **Administration → System settings** and enter the following value
 
 | Setting | Value |
 |---|---|
-| Relay endpoint | `tailnet.yourdomain.com:3478` |
+| Relay endpoint | `hyperlocal.yourdomain.com:3478` |
 | Relay health URL | `http://127.0.0.1:3479` |
 | Relay shared secret | The secret you generated above |
 
@@ -1007,8 +1007,8 @@ To inspect the rules that the agent has actually installed on a machine, run the
 command for its platform.
 
 ```bash
-sudo nft list table inet tailnet     # Linux
-sudo pfctl -a tailnet -sr            # macOS
+sudo nft list table inet hyperlocal     # Linux
+sudo pfctl -a hyperlocal -sr            # macOS
 ```
 
 ### Enrolment fails with "Enrollment token is not valid"
@@ -1023,14 +1023,14 @@ the response.
 Read the application log on the control plane server.
 
 ```bash
-tail -50 /var/www/tailnet-control/storage/logs/laravel.log
+tail -50 /var/www/hyperlocal-control/storage/logs/laravel.log
 ```
 
 The most common cause is incorrect file permissions, which the following command
 corrects.
 
 ```bash
-sudo chown -R www-data:www-data /var/www/tailnet-control/storage
+sudo chown -R www-data:www-data /var/www/hyperlocal-control/storage
 ```
 
 ### Inspecting what the agent is doing
@@ -1038,9 +1038,9 @@ sudo chown -R www-data:www-data /var/www/tailnet-control/storage
 Run the command for the platform of the machine you are inspecting.
 
 ```bash
-sudo journalctl -u tailnet-agent -f            # Linux
-tail -f /var/log/tailnet-agent.log             # macOS
-Get-ScheduledTask -TaskName TailnetAgent       # Windows
+sudo journalctl -u hyperlocal-agent -f            # Linux
+tail -f /var/log/hyperlocal-agent.log             # macOS
+Get-ScheduledTask -TaskName HyperlocalAgent       # Windows
 ```
 
 ---
@@ -1066,12 +1066,12 @@ and secrets are removed before any entry is written.
 **To update the control plane,** run the following on the control plane server.
 
 ```bash
-cd /var/www/tailnet-control
+cd /var/www/hyperlocal-control
 git pull
 composer install --no-dev --optimize-autoloader
 npm install && npm run build
 php artisan migrate --force
-sudo systemctl restart tailnet-control-queue tailnet-control-scheduler
+sudo systemctl restart hyperlocal-control-queue hyperlocal-control-scheduler
 ```
 
 ---

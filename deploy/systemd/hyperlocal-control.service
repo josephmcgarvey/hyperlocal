@@ -1,5 +1,5 @@
 [Unit]
-Description=Tailnet Control Laravel web server
+Description=Hyperlocal Laravel web server
 After=network.target postgresql.service
 Requires=postgresql.service
 
@@ -7,7 +7,7 @@ Requires=postgresql.service
 Type=simple
 User=exedev
 Group=exedev
-WorkingDirectory=/home/exedev/tailnet-control
+WorkingDirectory=/home/exedev/hyperlocal-control
 ExecStart=/usr/bin/php8.5 artisan serve --host=0.0.0.0 --port=8000
 Restart=on-failure
 RestartSec=3

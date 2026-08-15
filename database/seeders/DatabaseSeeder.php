@@ -20,7 +20,7 @@ use Illuminate\Support\Carbon;
 class DatabaseSeeder extends Seeder
 {
     /**
-     * Build a small but realistic tailnet for local development.
+     * Build a small but realistic hyperlocal for local development.
      *
      * The enrollment token minted here is printed once, exactly as the Filament
      * UI does — nothing recoverable is stored.
@@ -28,18 +28,18 @@ class DatabaseSeeder extends Seeder
     public function run(): void
     {
         $admin = User::factory()->admin()->create([
-            'name' => 'Tailnet Admin',
-            'email' => 'admin@tailnet.test',
+            'name' => 'Hyperlocal Admin',
+            'email' => 'admin@hyperlocal.test',
         ]);
 
         User::factory()->operator()->create([
-            'name' => 'Tailnet Operator',
-            'email' => 'operator@tailnet.test',
+            'name' => 'Hyperlocal Operator',
+            'email' => 'operator@hyperlocal.test',
         ]);
 
         User::factory()->viewer()->create([
-            'name' => 'Tailnet Viewer',
-            'email' => 'viewer@tailnet.test',
+            'name' => 'Hyperlocal Viewer',
+            'email' => 'viewer@hyperlocal.test',
         ]);
 
         $network = Network::factory()->create([
@@ -47,7 +47,7 @@ class DatabaseSeeder extends Seeder
             'slug' => 'development',
             'ipv4_cidr' => '100.100.0.0/24',
             'ipv6_cidr' => 'fd7a:115c:a1e0::/48',
-            'dns_settings' => ['search_domains' => ['dev.tailnet.internal']],
+            'dns_settings' => ['search_domains' => ['dev.hyperlocal.internal']],
         ]);
 
         $serversTag = Tag::factory()->create([
@@ -109,7 +109,7 @@ class DatabaseSeeder extends Seeder
             'name' => 'main',
             'windows' => 3,
             'attached' => true,
-            'working_directory' => '/home/dev/tailnet-control',
+            'working_directory' => '/home/dev/hyperlocal-control',
         ]);
 
         TmuxSession::factory()->create([
@@ -144,7 +144,7 @@ class DatabaseSeeder extends Seeder
 
         $this->command?->newLine();
         $this->command?->info('Seeded network "development" (100.100.0.0/24).');
-        $this->command?->info('Sign in as admin@tailnet.test / password');
+        $this->command?->info('Sign in as admin@hyperlocal.test / password');
         $this->command?->warn("One-use enrollment token (shown once): {$plaintext}");
     }
 }

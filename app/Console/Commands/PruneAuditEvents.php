@@ -8,7 +8,7 @@ use Illuminate\Support\Carbon;
 
 class PruneAuditEvents extends Command
 {
-    protected $signature = 'tailnet:prune-audit-events
+    protected $signature = 'hyperlocal:prune-audit-events
                             {--days=365 : Retain events newer than this}
                             {--chunk=1000 : Rows to delete per statement}';
 

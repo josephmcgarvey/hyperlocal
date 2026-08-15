@@ -146,7 +146,7 @@ it('shows the token plaintext exactly once and stores only its hash', function (
     // The record carries a hash and a non-secret prefix, and nothing else that
     // could reconstruct the token.
     expect($token->token_hash)->toHaveLength(64)
-        ->and($token->prefix)->toStartWith('tnc_')
+        ->and($token->prefix)->toStartWith('hl_')
         ->and($token->toArray())->not->toHaveKey('token_hash');
 });
 
@@ -303,8 +303,6 @@ it('encrypts a secret setting at rest', function () {
 */
 
 it('presents itself as Hyperlocal', function () {
-    // The product name people see is deliberately separate from the repository
-    // and binary names, which are still tailnet-*.
     expect(Filament::getPanel('admin')->getBrandName())->toBe('Hyperlocal');
 });
 

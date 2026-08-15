@@ -65,7 +65,7 @@ make release
 ```
 
 To build only for the machine you are currently on, producing
-`../bin/tailnet-agent` and `../bin/tailnet-relay`:
+`../bin/hyperlocal-agent` and `../bin/hyperlocal-relay`:
 
 ```bash
 make
@@ -100,12 +100,12 @@ token and the account you connect over SSH as.
 ```bash
 sudo ./agent/scripts/install.sh \
     --server https://your-control-plane \
-    --token tnc_... \
+    --token hl_... \
     --ssh-user youruser
 ```
 
 The script installs the binary to `/usr/local/bin`, creates
-`/var/lib/tailnet-agent` with owner-only permissions, enrols the device, and
+`/var/lib/hyperlocal-agent` with owner-only permissions, enrols the device, and
 starts a systemd service.
 
 Several options are available. Use `--interface` to give the tunnel a name other
@@ -117,9 +117,9 @@ start the agent yourself.
 Confirm that the installation succeeded with the following commands.
 
 ```bash
-systemctl status tailnet-agent
-journalctl -u tailnet-agent -f
-tailnet-agent status
+systemctl status hyperlocal-agent
+journalctl -u hyperlocal-agent -f
+hyperlocal-agent status
 ```
 
 ## macOS
@@ -141,8 +141,8 @@ the anchor into which those rules are loaded. Add the following two lines to
 `/etc/pf.conf`.
 
 ```
-anchor "tailnet"
-load anchor "tailnet" from "/etc/pf.anchors/tailnet"
+anchor "hyperlocal"
+load anchor "hyperlocal" from "/etc/pf.anchors/hyperlocal"
 ```
 
 Then reload the configuration and enable the packet filter.
@@ -159,7 +159,7 @@ Now run the install script.
 ```bash
 sudo ./agent/scripts/install.sh \
     --server https://your-control-plane \
-    --token tnc_... \
+    --token hl_... \
     --ssh-user youruser
 ```
 
@@ -169,8 +169,8 @@ order to create a utun device and to load packet filter rules.
 Confirm that the installation succeeded with the following commands.
 
 ```bash
-sudo launchctl list | grep tailnet
-tail -f /var/log/tailnet-agent.log
+sudo launchctl list | grep hyperlocal
+tail -f /var/log/hyperlocal-agent.log
 wg show
 ```
 
@@ -194,20 +194,20 @@ From an **elevated** PowerShell prompt, run the install script.
 ```powershell
 .\agent\scripts\install.ps1 `
     -Server https://your-control-plane `
-    -Token tnc_... `
+    -Token hl_... `
     -SshUser youruser
 ```
 
-The script installs the agent to `C:\Program Files\Tailnet Agent`, restricts
-`C:\ProgramData\tailnet-agent` to the SYSTEM account and Administrators, enrols
-the device, and registers a startup task that runs as SYSTEM.
+The script installs the agent to `C:\Program Files\Hyperlocal Agent`, restricts
+`C:\ProgramData\hyperlocal-agent` to the SYSTEM account and Administrators,
+enrols the device, and registers a startup task that runs as SYSTEM.
 
 Confirm that the installation succeeded with the following commands.
 
 ```powershell
-Get-ScheduledTask -TaskName TailnetAgent
+Get-ScheduledTask -TaskName HyperlocalAgent
 wg show
-& 'C:\Program Files\Tailnet Agent\tailnet-agent.exe' status
+& 'C:\Program Files\Hyperlocal Agent\hyperlocal-agent.exe' status
 ```
 
 ### Why a scheduled task rather than a Windows service
@@ -238,7 +238,7 @@ maps at their next poll.
 First, ask the agent what it believes its own configuration to be.
 
 ```
-tailnet-agent status
+hyperlocal-agent status
 ```
 
 Then, from one machine, contact another using the private addresses shown in the
@@ -256,7 +256,7 @@ If nothing connects, work down the following list.
 | Is the device approved? | The admin panel, or the agent log reporting that it is waiting |
 | Is there a tunnel? | `wg show` — look for a recent handshake |
 | Does policy permit the traffic? | The ACL rules; traffic matching no rule is denied |
-| Is the local firewall the problem? | Linux: `nft list table inet tailnet`; macOS: `pfctl -a tailnet -sr` |
+| Is the local firewall the problem? | Linux: `nft list table inet hyperlocal`; macOS: `pfctl -a hyperlocal -sr` |
 | Is the connection being relayed? | The agent log, which reports "relaying peers with no direct path" |
 
 A peer that has produced no handshake and is not being relayed has no reachable
@@ -283,7 +283,7 @@ Then stop and remove the agent on the machine itself, using the command for its
 platform.
 
 ```bash
-sudo systemctl disable --now tailnet-agent                              # Linux
-sudo launchctl unload /Library/LaunchDaemons/com.mcgstrategic.tailnet-agent.plist  # macOS
-Unregister-ScheduledTask -TaskName TailnetAgent                         # Windows
+sudo systemctl disable --now hyperlocal-agent                              # Linux
+sudo launchctl unload /Library/LaunchDaemons/com.mcgstrategic.hyperlocal-agent.plist  # macOS
+Unregister-ScheduledTask -TaskName HyperlocalAgent                         # Windows
 ```

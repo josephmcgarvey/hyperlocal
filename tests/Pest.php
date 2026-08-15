@@ -11,7 +11,7 @@ use Tests\TestCase;
 |--------------------------------------------------------------------------
 |
 | The base TestCase carries no traits of its own, so RefreshDatabase is bound
-| here. Tests run against the `tailnet_control_testing` PostgreSQL database
+| here. Tests run against the `hyperlocal_control_testing` PostgreSQL database
 | because the schema relies on `inet`, `cidr` and `jsonb` columns, and the
 | address allocator's row locking cannot be exercised on SQLite.
 |

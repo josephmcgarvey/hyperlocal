@@ -11,7 +11,7 @@ use Filament\Widgets\StatsOverviewWidget;
 use Filament\Widgets\StatsOverviewWidget\Stat;
 use Illuminate\Support\Carbon;
 
-class TailnetOverview extends StatsOverviewWidget
+class HyperlocalOverview extends StatsOverviewWidget
 {
     protected static ?int $sort = 1;
 

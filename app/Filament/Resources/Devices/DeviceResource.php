@@ -93,7 +93,7 @@ class DeviceResource extends Resource
     {
         return $schema->components([
             Section::make('Connect')
-                ->description('Copy a command to reach this device over the tailnet.')
+                ->description('Copy a command to reach this device over the hyperlocal.')
                 ->schema([
                     TextEntry::make('ssh_command')
                         ->label('SSH')

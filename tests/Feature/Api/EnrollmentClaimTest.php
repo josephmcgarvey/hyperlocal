@@ -224,9 +224,9 @@ it('replays the original response when a claim is retried with the same idempote
 
 it('throttles repeated enrollment attempts from one address', function () {
     foreach (range(1, 10) as $ignored) {
-        $this->postJson('/api/v1/enrollments/claim', claimPayload('tnc_'.str_repeat('a', 40)));
+        $this->postJson('/api/v1/enrollments/claim', claimPayload('hl_'.str_repeat('a', 40)));
     }
 
-    $this->postJson('/api/v1/enrollments/claim', claimPayload('tnc_'.str_repeat('a', 40)))
+    $this->postJson('/api/v1/enrollments/claim', claimPayload('hl_'.str_repeat('a', 40)))
         ->assertStatus(429);
 });

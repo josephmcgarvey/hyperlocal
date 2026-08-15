@@ -20,9 +20,9 @@ func TestRenderReplacesTheTableAtomically(t *testing.T) {
 	// Create, delete, recreate: the bare table line makes the delete safe when
 	// nothing is installed yet, and nft applies the file as one transaction.
 	wantOrder := []string{
-		"table inet tailnet\n",
-		"delete table inet tailnet\n",
-		"table inet tailnet {\n",
+		"table inet hyperlocal\n",
+		"delete table inet hyperlocal\n",
+		"table inet hyperlocal {\n",
 	}
 
 	position := 0

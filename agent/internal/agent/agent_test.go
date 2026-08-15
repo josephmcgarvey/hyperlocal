@@ -10,10 +10,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/mcgstrategic/tailnet-control/agent/internal/api"
-	"github.com/mcgstrategic/tailnet-control/agent/internal/firewall"
-	"github.com/mcgstrategic/tailnet-control/agent/internal/state"
-	"github.com/mcgstrategic/tailnet-control/agent/internal/wgconf"
+	"github.com/mcgstrategic/hyperlocal-control/agent/internal/api"
+	"github.com/mcgstrategic/hyperlocal-control/agent/internal/firewall"
+	"github.com/mcgstrategic/hyperlocal-control/agent/internal/state"
+	"github.com/mcgstrategic/hyperlocal-control/agent/internal/wgconf"
 )
 
 // fakeApplier records what the agent asked it to install.

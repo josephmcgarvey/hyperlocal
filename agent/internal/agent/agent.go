@@ -13,13 +13,13 @@ import (
 	"runtime"
 	"time"
 
-	"github.com/mcgstrategic/tailnet-control/agent/internal/api"
-	"github.com/mcgstrategic/tailnet-control/agent/internal/firewall"
-	"github.com/mcgstrategic/tailnet-control/agent/internal/relayclient"
-	"github.com/mcgstrategic/tailnet-control/agent/internal/state"
-	"github.com/mcgstrategic/tailnet-control/agent/internal/tmux"
-	"github.com/mcgstrategic/tailnet-control/agent/internal/wgconf"
-	"github.com/mcgstrategic/tailnet-control/agent/internal/wgkey"
+	"github.com/mcgstrategic/hyperlocal-control/agent/internal/api"
+	"github.com/mcgstrategic/hyperlocal-control/agent/internal/firewall"
+	"github.com/mcgstrategic/hyperlocal-control/agent/internal/relayclient"
+	"github.com/mcgstrategic/hyperlocal-control/agent/internal/state"
+	"github.com/mcgstrategic/hyperlocal-control/agent/internal/tmux"
+	"github.com/mcgstrategic/hyperlocal-control/agent/internal/wgconf"
+	"github.com/mcgstrategic/hyperlocal-control/agent/internal/wgkey"
 )
 
 // Version is the agent version reported to the control plane.

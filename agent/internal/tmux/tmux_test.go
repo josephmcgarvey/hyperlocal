@@ -130,7 +130,7 @@ func TestRealFailuresAreReported(t *testing.T) {
 
 func TestParseOfRealTmuxOutputShape(t *testing.T) {
 	// Exactly what tmux 3.4 emits for the format above.
-	sessions := parse("claude-demo|1|0|1786223992|/home/exedev/tailnet-control\n")
+	sessions := parse("claude-demo|1|0|1786223992|/home/exedev/hyperlocal-control\n")
 
 	if len(sessions) != 1 {
 		t.Fatalf("got %d sessions, want 1", len(sessions))

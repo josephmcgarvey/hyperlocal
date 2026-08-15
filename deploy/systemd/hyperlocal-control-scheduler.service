@@ -1,5 +1,5 @@
 [Unit]
-Description=Tailnet Control Laravel scheduler
+Description=Hyperlocal Laravel scheduler
 After=network.target postgresql.service
 Requires=postgresql.service
 
@@ -7,7 +7,7 @@ Requires=postgresql.service
 Type=simple
 User=exedev
 Group=exedev
-WorkingDirectory=/home/exedev/tailnet-control
+WorkingDirectory=/home/exedev/hyperlocal-control
 ExecStart=/usr/bin/php8.5 artisan schedule:work
 Restart=always
 RestartSec=3

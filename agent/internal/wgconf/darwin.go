@@ -173,7 +173,7 @@ func (a *DarwinApplier) applyAddresses(ctx context.Context, device string, addre
 	return nil
 }
 
-// applyRoutes points the tailnet at the tunnel.
+// applyRoutes points the hyperlocal at the tunnel.
 //
 // On Linux the pool prefix on the address is enough for the kernel to install
 // this route. A point-to-point utun gets only a host route, so the subnet has

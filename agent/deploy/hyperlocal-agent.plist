@@ -3,11 +3,11 @@
 <plist version="1.0">
 <dict>
     <key>Label</key>
-    <string>com.mcgstrategic.tailnet-agent</string>
+    <string>com.mcgstrategic.hyperlocal-agent</string>
 
     <key>ProgramArguments</key>
     <array>
-        <string>/usr/local/bin/tailnet-agent</string>
+        <string>/usr/local/bin/hyperlocal-agent</string>
         <!-- run, not sync: a relayed peer needs the agent resident, because
              the agent is what proxies its packets. -->
         <string>run</string>
@@ -27,9 +27,9 @@
     <string>root</string>
 
     <key>StandardOutPath</key>
-    <string>/var/log/tailnet-agent.log</string>
+    <string>/var/log/hyperlocal-agent.log</string>
 
     <key>StandardErrorPath</key>
-    <string>/var/log/tailnet-agent.log</string>
+    <string>/var/log/hyperlocal-agent.log</string>
 </dict>
 </plist>

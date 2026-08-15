@@ -12,7 +12,7 @@ import (
 // Windows Firewall allows several rules to share a name, and deleting by name
 // removes all of them — which is how the agent replaces its own ruleset without
 // reading or disturbing anyone else's.
-const RuleName = "Tailnet Control"
+const RuleName = "Hyperlocal"
 
 // Command is one netsh invocation.
 type Command struct {
@@ -27,7 +27,7 @@ func (c Command) String() string {
 //
 // Only inbound rules are emitted, and that is a real difference from Linux.
 // Windows Firewall gives an explicit block precedence over an explicit allow,
-// so the "block the tailnet range, then allow these flows" shape that nftables
+// so the "block the hyperlocal range, then allow these flows" shape that nftables
 // expresses directly cannot be built here — the block would swallow every
 // allow. Inbound needs no such trick, because the default inbound action is
 // already block: adding allow rules for the granted flows leaves everything

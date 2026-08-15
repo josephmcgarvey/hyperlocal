@@ -19,7 +19,7 @@ The control plane is deliberately not in the data path:
 | **Laravel + Filament** | Users, devices, enrollment, IP allocation, ACL policy, audit, API, operator UI |
 | **WireGuard on each device** | Encrypted peer-to-peer traffic |
 | **Device agent** ([Go](agent/README.md)) | Owns the WireGuard config, reports heartbeats and `tmux` metadata |
-| **Relay** ([Go](agent/cmd/tailnet-relay)) | NAT traversal fallback and STUN; configured and monitored by Laravel, never proxied through it |
+| **Relay** ([Go](agent/cmd/hyperlocal-relay)) | NAT traversal fallback and STUN; configured and monitored by Laravel, never proxied through it |
 
 No WireGuard cryptography and no packet forwarding happen in PHP.
 
@@ -80,8 +80,8 @@ Then sign in at `/admin`.
 
 `migrate --seed` builds a demo network (`100.100.0.0/24`) with three devices and
 prints a one-use enrollment token. It also creates
-`admin@tailnet.test` / `operator@tailnet.test` / `viewer@tailnet.test`, all with
-the password `password` — development only.
+`admin@hyperlocal.test`, `operator@hyperlocal.test` and
+`viewer@hyperlocal.test`, all with the password `password` — development only.
 
 > `php artisan migrate:fresh` **drops every table**, including operator accounts.
 
@@ -103,7 +103,7 @@ and `jsonb` columns, and the address allocator's `SELECT … FOR UPDATE` behavio
 cannot be exercised on SQLite. Create the test database once:
 
 ```bash
-sudo -u postgres createdb -O tailnet_app tailnet_control_testing
+sudo -u postgres createdb -O hyperlocal_app hyperlocal_control_testing
 ```
 
 Then:
@@ -127,13 +127,13 @@ cd agent && go test ./...
 
 ## Scheduled maintenance
 
-Run by `tailnet-control-scheduler`:
+Run by `hyperlocal-control-scheduler`:
 
 | Command | Cadence | Why |
 |---|---|---|
-| `tailnet:expire-device-keys` | every 15 min | Revokes lapsed keys so expiry actually removes a device from peer maps |
-| `tailnet:prune-idempotency-keys` | hourly | Stored responses contain issued credentials; dropped once no retry is plausible |
-| `tailnet:prune-audit-events` | daily | Retention window, deleted in batches |
+| `hyperlocal:expire-device-keys` | every 15 min | Revokes lapsed keys so expiry actually removes a device from peer maps |
+| `hyperlocal:prune-idempotency-keys` | hourly | Stored responses contain issued credentials; dropped once no retry is plausible |
+| `hyperlocal:prune-audit-events` | daily | Retention window, deleted in batches |
 | `sanctum:prune-expired` | daily | Expired tokens are refused at auth, but the rows linger |
 
 ## Security notes
@@ -153,7 +153,7 @@ Run by `tailnet-control-scheduler`:
 ## Local operations
 
 ```bash
-sudo systemctl status tailnet-control tailnet-control-queue tailnet-control-scheduler
-sudo systemctl restart tailnet-control
-journalctl -u tailnet-control -f
+sudo systemctl status hyperlocal-control hyperlocal-control-queue hyperlocal-control-scheduler
+sudo systemctl restart hyperlocal-control
+journalctl -u hyperlocal-control -f
 ```

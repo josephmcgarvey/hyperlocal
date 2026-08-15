@@ -106,7 +106,7 @@ class NetworkResource extends Resource
             Section::make('DNS')->schema([
                 TagsInput::make('dns_settings.search_domains')
                     ->label('Search domains')
-                    ->placeholder('dev.tailnet.internal'),
+                    ->placeholder('dev.hyperlocal.internal'),
 
                 TagsInput::make('dns_settings.nameservers')
                     ->label('Nameservers')

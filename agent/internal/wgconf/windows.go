@@ -145,10 +145,10 @@ func (a *WindowsApplier) write(name, contents string) (string, error) {
 // defaultWindowsConfigDir is where the tunnel configuration lives.
 func defaultWindowsConfigDir() string {
 	if data := os.Getenv("ProgramData"); data != "" {
-		return filepath.Join(data, "tailnet-agent")
+		return filepath.Join(data, "hyperlocal-agent")
 	}
 
-	return filepath.Join("C:\\", "ProgramData", "tailnet-agent")
+	return filepath.Join("C:\\", "ProgramData", "hyperlocal-agent")
 }
 
 // RenderWithAddresses produces a wg-quick-style configuration, including the
@@ -175,7 +175,7 @@ func (c Config) RenderWithAddresses(addresses Addresses) string {
 }
 
 // addressesWithPrefixes renders this device's addresses with the network's
-// prefix, so the tunnel carries a route for the whole tailnet.
+// prefix, so the tunnel carries a route for the whole hyperlocal.
 func addressesWithPrefixes(addresses Addresses) []string {
 	out := []string{}
 

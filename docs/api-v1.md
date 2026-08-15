@@ -67,7 +67,7 @@ request body is itself the credential.
 
 ```json
 {
-  "token": "tnc_...",
+  "token": "hl_...",
   "hostname": "workstation",
   "public_key": "<base64 32-byte WireGuard public key>",
   "display_name": "Main Workstation",
@@ -172,7 +172,7 @@ Fetch the compiled configuration to apply.
       "slug": "development",
       "ipv4_cidr": "100.100.0.0/24",
       "ipv6_cidr": "fd7a:115c:a1e0::/48",
-      "dns": { "search_domains": ["dev.tailnet.internal"] }
+      "dns": { "search_domains": ["dev.hyperlocal.internal"] }
     },
     "peers": [
       {
@@ -322,7 +322,7 @@ PUBKEY=$(wg genkey | wg pubkey)   # or: openssl rand -base64 32
 RESP=$(curl -s -X POST $BASE/api/v1/enrollments/claim \
   -H 'Content-Type: application/json' -H 'Accept: application/json' \
   -H "Idempotency-Key: $(uuidgen)" \
-  -d "{\"token\":\"tnc_...\",\"hostname\":\"laptop\",\"os\":\"linux\",
+  -d "{\"token\":\"hl_...\",\"hostname\":\"laptop\",\"os\":\"linux\",
        \"arch\":\"amd64\",\"public_key\":\"$PUBKEY\",\"ssh_user\":\"dev\"}")
 
 DEVICE=$(echo "$RESP" | jq -r .data.device.id)

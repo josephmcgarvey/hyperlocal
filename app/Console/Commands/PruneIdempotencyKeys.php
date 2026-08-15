@@ -8,7 +8,7 @@ use Illuminate\Support\Carbon;
 
 class PruneIdempotencyKeys extends Command
 {
-    protected $signature = 'tailnet:prune-idempotency-keys {--hours=48 : Retain keys newer than this}';
+    protected $signature = 'hyperlocal:prune-idempotency-keys {--hours=48 : Retain keys newer than this}';
 
     protected $description = 'Remove stored responses for requests old enough that no agent will retry them';
 

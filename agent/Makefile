@@ -26,9 +26,9 @@ RELAY_TARGETS := \
 .PHONY: all
 all:
 	@mkdir -p $(BIN_DIR)
-	go build -ldflags "$(LDFLAGS)" -o $(BIN_DIR)/tailnet-agent ./cmd/tailnet-agent
-	go build -ldflags "$(LDFLAGS)" -o $(BIN_DIR)/tailnet-relay ./cmd/tailnet-relay
-	@echo "built $(BIN_DIR)/tailnet-agent and $(BIN_DIR)/tailnet-relay"
+	go build -ldflags "$(LDFLAGS)" -o $(BIN_DIR)/hyperlocal-agent ./cmd/hyperlocal-agent
+	go build -ldflags "$(LDFLAGS)" -o $(BIN_DIR)/hyperlocal-relay ./cmd/hyperlocal-relay
+	@echo "built $(BIN_DIR)/hyperlocal-agent and $(BIN_DIR)/hyperlocal-relay"
 
 .PHONY: release
 release:
@@ -38,13 +38,13 @@ release:
 		ext=$$([ "$$os" = "windows" ] && echo .exe || echo ""); \
 		echo "  agent  $$os/$$arch"; \
 		GOOS=$$os GOARCH=$$arch go build -ldflags "$(LDFLAGS)" \
-			-o $(DIST_DIR)/tailnet-agent-$$os-$$arch$$ext ./cmd/tailnet-agent || exit 1; \
+			-o $(DIST_DIR)/hyperlocal-agent-$$os-$$arch$$ext ./cmd/hyperlocal-agent || exit 1; \
 	)
 	@$(foreach target,$(RELAY_TARGETS), \
 		os=$(word 1,$(subst /, ,$(target))); arch=$(word 2,$(subst /, ,$(target))); \
 		echo "  relay  $$os/$$arch"; \
 		GOOS=$$os GOARCH=$$arch go build -ldflags "$(LDFLAGS)" \
-			-o $(DIST_DIR)/tailnet-relay-$$os-$$arch ./cmd/tailnet-relay || exit 1; \
+			-o $(DIST_DIR)/hyperlocal-relay-$$os-$$arch ./cmd/hyperlocal-relay || exit 1; \
 	)
 	@echo "release binaries in $(DIST_DIR)"
 
@@ -61,4 +61,4 @@ check:
 .PHONY: clean
 clean:
 	rm -rf $(DIST_DIR)
-	rm -f $(BIN_DIR)/tailnet-agent $(BIN_DIR)/tailnet-relay
+	rm -f $(BIN_DIR)/hyperlocal-agent $(BIN_DIR)/hyperlocal-relay

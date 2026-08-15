@@ -21,7 +21,7 @@ function compiler(): PeerMapCompiler
  *
  * @return array{Network, Device, Device}
  */
-function tailnet(): array
+function hyperlocal(): array
 {
     $network = Network::factory()->withPool('100.100.0.0/24')->create();
 
@@ -55,14 +55,14 @@ function peersOf(Network $network, Device $device): array
 */
 
 it('denies everything when no rules exist', function () {
-    [$network, $laptop, $server] = tailnet();
+    [$network, $laptop, $server] = hyperlocal();
 
     expect(peersOf($network, $laptop))->toBe([])
         ->and(peersOf($network, $server))->toBe([]);
 });
 
 it('denies a pair that matches no rule', function () {
-    [$network, $laptop, $server] = tailnet();
+    [$network, $laptop, $server] = hyperlocal();
     $other = Device::factory()->inNetwork($network)->create(['hostname' => 'unrelated']);
     DeviceKey::factory()->create(['device_id' => $other->id]);
 
@@ -73,7 +73,7 @@ it('denies a pair that matches no rule', function () {
 });
 
 it('ignores a disabled rule', function () {
-    [$network, $laptop] = tailnet();
+    [$network, $laptop] = hyperlocal();
 
     AclRule::factory()->disabled()->between(['tag:laptops'], ['tag:servers'])
         ->create(['network_id' => $network->id]);
@@ -88,7 +88,7 @@ it('ignores a disabled rule', function () {
 */
 
 it('pairs two devices an allow rule connects', function () {
-    [$network, $laptop, $server] = tailnet();
+    [$network, $laptop, $server] = hyperlocal();
 
     AclRule::factory()->between(['tag:laptops'], ['tag:servers'])
         ->tcpPorts([22])
@@ -111,7 +111,7 @@ it('pairs two devices an allow rule connects', function () {
 });
 
 it('carries the peer addresses and allowed IPs an agent needs', function () {
-    [$network, $laptop, $server] = tailnet();
+    [$network, $laptop, $server] = hyperlocal();
     AclRule::factory()->between(['*'], ['*'])->create(['network_id' => $network->id]);
 
     $peer = peersOf($network, $laptop)[0];
@@ -122,7 +122,7 @@ it('carries the peer addresses and allowed IPs an agent needs', function () {
 });
 
 it('matches a wildcard selector against every device', function () {
-    [$network, $laptop, $server] = tailnet();
+    [$network, $laptop, $server] = hyperlocal();
 
     AclRule::factory()->between(['*'], ['*'])->create(['network_id' => $network->id]);
 
@@ -131,7 +131,7 @@ it('matches a wildcard selector against every device', function () {
 });
 
 it('matches a group selector', function () {
-    [$network, $laptop, $server] = tailnet();
+    [$network, $laptop, $server] = hyperlocal();
     $group = Group::factory()->create(['network_id' => $network->id, 'slug' => 'engineering']);
     $laptop->groups()->attach($group);
 
@@ -142,7 +142,7 @@ it('matches a group selector', function () {
 });
 
 it('matches a device selector', function () {
-    [$network, $laptop, $server] = tailnet();
+    [$network, $laptop, $server] = hyperlocal();
 
     AclRule::factory()->between(["device:{$laptop->id}"], ["device:{$server->id}"])
         ->create(['network_id' => $network->id]);
@@ -151,7 +151,7 @@ it('matches a device selector', function () {
 });
 
 it('accumulates grants from several matching allow rules', function () {
-    [$network, $laptop] = tailnet();
+    [$network, $laptop] = hyperlocal();
 
     AclRule::factory()->between(['tag:laptops'], ['tag:servers'])->tcpPorts([22])
         ->create(['network_id' => $network->id, 'position' => 10]);
@@ -165,7 +165,7 @@ it('accumulates grants from several matching allow rules', function () {
 });
 
 it('collapses redundant grants once one permits everything', function () {
-    [$network, $laptop] = tailnet();
+    [$network, $laptop] = hyperlocal();
 
     AclRule::factory()->between(['*'], ['*'])->tcpPorts([22])
         ->create(['network_id' => $network->id, 'position' => 10]);
@@ -177,7 +177,7 @@ it('collapses redundant grants once one permits everything', function () {
 });
 
 it('drops ports on a protocol that has none', function () {
-    [$network, $laptop] = tailnet();
+    [$network, $laptop] = hyperlocal();
 
     AclRule::factory()->between(['*'], ['*'])
         ->create(['network_id' => $network->id, 'protocol' => AclProtocol::Icmp, 'ports' => [22]]);
@@ -193,7 +193,7 @@ it('drops ports on a protocol that has none', function () {
 */
 
 it('lets a deny stop rules ordered after it', function () {
-    [$network, $laptop] = tailnet();
+    [$network, $laptop] = hyperlocal();
 
     AclRule::factory()->deny()->between(['tag:laptops'], ['tag:servers'])
         ->create(['network_id' => $network->id, 'position' => 10]);
@@ -204,7 +204,7 @@ it('lets a deny stop rules ordered after it', function () {
 });
 
 it('keeps grants from allow rules ordered before a deny', function () {
-    [$network, $laptop] = tailnet();
+    [$network, $laptop] = hyperlocal();
 
     AclRule::factory()->between(['tag:laptops'], ['tag:servers'])->tcpPorts([22])
         ->create(['network_id' => $network->id, 'position' => 10]);
@@ -218,7 +218,7 @@ it('keeps grants from allow rules ordered before a deny', function () {
 });
 
 it('denies one direction while permitting the other', function () {
-    [$network, $laptop, $server] = tailnet();
+    [$network, $laptop, $server] = hyperlocal();
 
     AclRule::factory()->between(['tag:laptops'], ['tag:servers'])
         ->create(['network_id' => $network->id, 'position' => 10]);
@@ -238,7 +238,7 @@ it('denies one direction while permitting the other', function () {
 */
 
 it('leaves out devices that are not approved', function () {
-    [$network, $laptop] = tailnet();
+    [$network, $laptop] = hyperlocal();
     $pending = Device::factory()->inNetwork($network)->pending()->create();
     DeviceKey::factory()->create(['device_id' => $pending->id]);
 
@@ -248,7 +248,7 @@ it('leaves out devices that are not approved', function () {
 });
 
 it('leaves out a revoked device', function () {
-    [$network, $laptop, $server] = tailnet();
+    [$network, $laptop, $server] = hyperlocal();
     AclRule::factory()->between(['*'], ['*'])->create(['network_id' => $network->id]);
 
     $server->update(['status' => DeviceStatus::Revoked]);
@@ -257,7 +257,7 @@ it('leaves out a revoked device', function () {
 });
 
 it('leaves out a device with no registered key', function () {
-    [$network, $laptop, $server] = tailnet();
+    [$network, $laptop, $server] = hyperlocal();
     AclRule::factory()->between(['*'], ['*'])->create(['network_id' => $network->id]);
 
     $server->keys()->delete();
@@ -266,7 +266,7 @@ it('leaves out a device with no registered key', function () {
 });
 
 it('never pairs devices across networks', function () {
-    [$network, $laptop] = tailnet();
+    [$network, $laptop] = hyperlocal();
     $foreign = Device::factory()->create();
     DeviceKey::factory()->create(['device_id' => $foreign->id]);
 
@@ -276,14 +276,14 @@ it('never pairs devices across networks', function () {
 });
 
 it('never lists a device as its own peer', function () {
-    [$network, $laptop] = tailnet();
+    [$network, $laptop] = hyperlocal();
     AclRule::factory()->between(['*'], ['*'])->create(['network_id' => $network->id]);
 
     expect(collect(peersOf($network, $laptop))->pluck('id'))->not->toContain($laptop->id);
 });
 
 it('ignores a rule belonging to another network', function () {
-    [$network, $laptop] = tailnet();
+    [$network, $laptop] = hyperlocal();
     AclRule::factory()->between(['*'], ['*'])->create();
 
     expect(peersOf($network, $laptop))->toBe([]);
@@ -296,7 +296,7 @@ it('ignores a rule belonging to another network', function () {
 */
 
 it('reuses the current revision while policy is unchanged', function () {
-    [$network] = tailnet();
+    [$network] = hyperlocal();
     AclRule::factory()->between(['*'], ['*'])->create(['network_id' => $network->id]);
 
     $first = compiler()->currentRevision($network);
@@ -307,7 +307,7 @@ it('reuses the current revision while policy is unchanged', function () {
 });
 
 it('mints a new revision when policy changes', function () {
-    [$network] = tailnet();
+    [$network] = hyperlocal();
     $first = compiler()->currentRevision($network);
 
     AclRule::factory()->between(['*'], ['*'])->create(['network_id' => $network->id]);
@@ -319,7 +319,7 @@ it('mints a new revision when policy changes', function () {
 });
 
 it('mints a new revision when a device is approved', function () {
-    [$network] = tailnet();
+    [$network] = hyperlocal();
     AclRule::factory()->between(['*'], ['*'])->create(['network_id' => $network->id]);
     $first = compiler()->currentRevision($network);
 
@@ -331,7 +331,7 @@ it('mints a new revision when a device is approved', function () {
 });
 
 it('does not treat recompilation as a change', function () {
-    [$network] = tailnet();
+    [$network] = hyperlocal();
     AclRule::factory()->between(['*'], ['*'])->create(['network_id' => $network->id]);
 
     // The compilation timestamp is excluded from the hash, so repeated

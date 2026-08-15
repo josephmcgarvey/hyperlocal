@@ -1,11 +1,11 @@
 <#
 .SYNOPSIS
-    Install the tailnet agent on Windows, enrol it, and run it at boot.
+    Install the hyperlocal agent on Windows, enrol it, and run it at boot.
 
 .DESCRIPTION
     Run from an elevated PowerShell prompt:
 
-        .\install.ps1 -Server https://control.example -Token tnc_...
+        .\install.ps1 -Server https://control.example -Token hl_...
 
     Requires WireGuard for Windows, which provides the signed kernel driver
     plus wireguard.exe and wg.exe. Download it from https://www.wireguard.com/install/
@@ -26,10 +26,10 @@
     SSH user to advertise for copyable commands. Defaults to the current user.
 
 .PARAMETER TunnelName
-    WireGuard tunnel name. Defaults to "tailnet".
+    WireGuard tunnel name. Defaults to "hyperlocal".
 
 .PARAMETER Binary
-    Path to tailnet-agent.exe. Defaults to one beside this script.
+    Path to hyperlocal-agent.exe. Defaults to one beside this script.
 #>
 
 [CmdletBinding()]
@@ -37,15 +37,15 @@ param(
     [Parameter(Mandatory = $true)][string]$Server,
     [string]$Token,
     [string]$SshUser = $env:USERNAME,
-    [string]$TunnelName = 'tailnet',
+    [string]$TunnelName = 'hyperlocal',
     [string]$Binary
 )
 
 $ErrorActionPreference = 'Stop'
 
-$InstallDir = Join-Path $env:ProgramFiles 'Tailnet Agent'
-$StateDir = Join-Path $env:ProgramData 'tailnet-agent'
-$TaskName = 'TailnetAgent'
+$InstallDir = Join-Path $env:ProgramFiles 'Hyperlocal Agent'
+$StateDir = Join-Path $env:ProgramData 'hyperlocal-agent'
+$TaskName = 'HyperlocalAgent'
 
 function Assert-Administrator {
     $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
@@ -60,14 +60,14 @@ function Resolve-Binary {
     if ($Binary) { return (Resolve-Path $Binary).Path }
 
     foreach ($candidate in @(
-        (Join-Path $PSScriptRoot 'tailnet-agent.exe'),
-        (Join-Path $PSScriptRoot '..\..\bin\tailnet-agent.exe'),
-        '.\tailnet-agent.exe'
+        (Join-Path $PSScriptRoot 'hyperlocal-agent.exe'),
+        (Join-Path $PSScriptRoot '..\..\bin\hyperlocal-agent.exe'),
+        '.\hyperlocal-agent.exe'
     )) {
         if (Test-Path $candidate) { return (Resolve-Path $candidate).Path }
     }
 
-    throw 'Could not find tailnet-agent.exe. Pass -Binary <path>.'
+    throw 'Could not find hyperlocal-agent.exe. Pass -Binary <path>.'
 }
 
 Assert-Administrator
@@ -85,7 +85,7 @@ $source = Resolve-Binary
 
 Write-Host "==> Installing to $InstallDir"
 New-Item -ItemType Directory -Force -Path $InstallDir | Out-Null
-$destination = Join-Path $InstallDir 'tailnet-agent.exe'
+$destination = Join-Path $InstallDir 'hyperlocal-agent.exe'
 Copy-Item -Path $source -Destination $destination -Force
 
 Write-Host "==> Preparing $StateDir"

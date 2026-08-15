@@ -139,24 +139,24 @@ func DefaultDir() string {
 		// cases share ProgramData, which is where a machine-wide service is
 		// expected to keep its state.
 		if data := os.Getenv("ProgramData"); data != "" {
-			return filepath.Join(data, "tailnet-agent")
+			return filepath.Join(data, "hyperlocal-agent")
 		}
 
-		return filepath.Join("C:\\", "ProgramData", "tailnet-agent")
+		return filepath.Join("C:\\", "ProgramData", "hyperlocal-agent")
 	}
 
 	if os.Geteuid() == 0 {
-		return "/var/lib/tailnet-agent"
+		return "/var/lib/hyperlocal-agent"
 	}
 
 	if dir := os.Getenv("XDG_STATE_HOME"); dir != "" {
-		return filepath.Join(dir, "tailnet-agent")
+		return filepath.Join(dir, "hyperlocal-agent")
 	}
 
 	home, err := os.UserHomeDir()
 	if err != nil {
-		return ".tailnet-agent"
+		return ".hyperlocal-agent"
 	}
 
-	return filepath.Join(home, ".local", "state", "tailnet-agent")
+	return filepath.Join(home, ".local", "state", "hyperlocal-agent")
 }

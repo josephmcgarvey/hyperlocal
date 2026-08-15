@@ -53,7 +53,7 @@ a Cloud shell is named explicitly.
 ## 1. Create the application
 
 Create an organization and an application in Laravel Cloud, then connect the
-application to the `tailnet-control` repository. Cloud detects the Laravel
+application to the `hyperlocal-control` repository. Cloud detects the Laravel
 application automatically.
 
 Set the PHP version to **8.5** in the environment's settings. The application's
@@ -90,7 +90,7 @@ database variables as Cloud has set them.
 APP_NAME="Hyperlocal"
 APP_ENV=production
 APP_DEBUG=false
-APP_URL=https://tailnet.yourdomain.com
+APP_URL=https://hyperlocal.yourdomain.com
 
 DB_CONNECTION=pgsql
 
@@ -135,9 +135,9 @@ Both are managed features in Cloud. Enable the **scheduler**, and add a **manage
 queue** for the default connection.
 
 The scheduler is required rather than optional. It runs
-`tailnet:expire-device-keys`, which is the mechanism by which key expiry actually
-removes a device from the compiled peer maps rather than merely displaying a
-date. The scheduler also prunes stored idempotency keys, whose recorded responses
+`hyperlocal:expire-device-keys`, which is the mechanism by which key expiry
+actually removes a device from the compiled peer maps rather than merely
+displaying a date. The scheduler also prunes stored idempotency keys, whose recorded responses
 contain issued credentials.
 
 Cloud keeps scheduled tasks running while the environment sleeps.
@@ -188,7 +188,7 @@ This is how you regain access if you lock yourself out.
 > every deployment and reset the password each time. Run it once after the first
 > successful deployment, then remove the environment variables.
 
-You can now sign in at `https://tailnet.yourdomain.com/admin`.
+You can now sign in at `https://hyperlocal.yourdomain.com/admin`.
 
 ## A note on scale-to-zero
 
@@ -262,13 +262,13 @@ Create a directory for the relay and download the binary into it. Replace
 `v0.1.1` with the release you intend to run.
 
 ```bash
-sudo mkdir -p /opt/tailnet-relay
-cd /opt/tailnet-relay
+sudo mkdir -p /opt/hyperlocal-relay
+cd /opt/hyperlocal-relay
 
-sudo curl -fsSL -o tailnet-relay \
-  https://github.com/josephmcgarvey/tailnet-control/releases/download/v0.1.1/tailnet-relay-linux-amd64
+sudo curl -fsSL -o hyperlocal-relay \
+  https://github.com/josephmcgarvey/hyperlocal-control/releases/download/v0.1.1/hyperlocal-relay-linux-amd64
 
-sudo chmod +x tailnet-relay
+sudo chmod +x hyperlocal-relay
 ```
 
 Because this repository is private, an unauthenticated download will fail. Use
@@ -276,9 +276,9 @@ the GitHub CLI instead.
 
 ```bash
 sudo gh release download v0.1.1 \
-  --repo josephmcgarvey/tailnet-control \
-  --pattern 'tailnet-relay-linux-amd64' \
-  --output /opt/tailnet-relay/tailnet-relay
+  --repo josephmcgarvey/hyperlocal-control \
+  --pattern 'hyperlocal-relay-linux-amd64' \
+  --output /opt/hyperlocal-relay/hyperlocal-relay
 ```
 
 ## 2. Store the shared secret
@@ -289,25 +289,25 @@ Generate a random secret, store it in a file readable only by its owner, and
 display it, because you must enter it into the admin panel in step 6.
 
 ```bash
-openssl rand -base64 32 | sudo tee /opt/tailnet-relay/secret > /dev/null
-sudo chmod 600 /opt/tailnet-relay/secret
-sudo cat /opt/tailnet-relay/secret     # copy this value
+openssl rand -base64 32 | sudo tee /opt/hyperlocal-relay/secret > /dev/null
+sudo chmod 600 /opt/hyperlocal-relay/secret
+sudo cat /opt/hyperlocal-relay/secret     # copy this value
 ```
 
 Then create a launcher script that reads the secret from that file and starts the
 relay.
 
 ```bash
-sudo tee /opt/tailnet-relay/run.sh > /dev/null <<'EOF'
+sudo tee /opt/hyperlocal-relay/run.sh > /dev/null <<'EOF'
 #!/usr/bin/env bash
 # The secret is read from a file rather than taken as an argument, so that it
 # never appears in `ps` output, which every user on the machine can read.
 set -euo pipefail
-export TAILNET_RELAY_SECRET="$(cat /opt/tailnet-relay/secret)"
-exec /opt/tailnet-relay/tailnet-relay --listen 0.0.0.0:3478 --health 127.0.0.1:3479
+export HYPERLOCAL_RELAY_SECRET="$(cat /opt/hyperlocal-relay/secret)"
+exec /opt/hyperlocal-relay/hyperlocal-relay --listen 0.0.0.0:3478 --health 127.0.0.1:3479
 EOF
 
-sudo chmod 755 /opt/tailnet-relay/run.sh
+sudo chmod 755 /opt/hyperlocal-relay/run.sh
 ```
 
 The relay listens for tunnel traffic on UDP port 3478 and exposes an HTTP health
@@ -322,8 +322,8 @@ following values.
 
 | Field | Value |
 |---|---|
-| Name | `tailnet-relay` |
-| Command | `/opt/tailnet-relay/run.sh` |
+| Name | `hyperlocal-relay` |
+| Command | `/opt/hyperlocal-relay/run.sh` |
 | User | `root` |
 | Auto restart | On |
 | Number of processes | `1` |
@@ -462,15 +462,15 @@ Download the binary that matches the machine's platform.
 
 ```bash
 # Linux
-curl -fsSL -o tailnet-agent \
-  https://github.com/josephmcgarvey/tailnet-control/releases/download/v0.1.1/tailnet-agent-linux-amd64
-chmod +x tailnet-agent
+curl -fsSL -o hyperlocal-agent \
+  https://github.com/josephmcgarvey/hyperlocal-control/releases/download/v0.1.1/hyperlocal-agent-linux-amd64
+chmod +x hyperlocal-agent
 ```
 
 ```powershell
 # Windows
-Invoke-WebRequest -OutFile tailnet-agent.exe `
-  https://github.com/josephmcgarvey/tailnet-control/releases/download/v0.1.1/tailnet-agent-windows-amd64.exe
+Invoke-WebRequest -OutFile hyperlocal-agent.exe `
+  https://github.com/josephmcgarvey/hyperlocal-control/releases/download/v0.1.1/hyperlocal-agent-windows-amd64.exe
 ```
 
 Because this repository is private, use `gh release download` instead of an

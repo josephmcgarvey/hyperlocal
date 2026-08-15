@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 #
-# Install the tailnet agent on a Linux machine, enrol it, and start it as a
+# Install the hyperlocal agent on a Linux machine, enrol it, and start it as a
 # service.
 #
-#   sudo ./install.sh --server https://control.example --token tnc_...
+#   sudo ./install.sh --server https://control.example --token hl_...
 #
 # Re-running is safe: an already-enrolled device keeps its identity, and only
 # the binary and service definition are refreshed.
@@ -13,9 +13,9 @@ set -euo pipefail
 # Overridable so the script can be exercised against a scratch prefix, and so a
 # machine with a different layout does not have to be argued with.
 PREFIX="${PREFIX:-/usr/local}"
-BINARY_DEST="${BINARY_DEST:-$PREFIX/bin/tailnet-agent}"
-UNIT_DEST="${UNIT_DEST:-/etc/systemd/system/tailnet-agent.service}"
-STATE_DIR="${STATE_DIR:-/var/lib/tailnet-agent}"
+BINARY_DEST="${BINARY_DEST:-$PREFIX/bin/hyperlocal-agent}"
+UNIT_DEST="${UNIT_DEST:-/etc/systemd/system/hyperlocal-agent.service}"
+STATE_DIR="${STATE_DIR:-/var/lib/hyperlocal-agent}"
 
 SERVER=""
 TOKEN=""
@@ -31,7 +31,7 @@ Usage: sudo ./install.sh --server URL [--token TOKEN] [options]
   --token TOKEN     Enrollment token. Omit if this device is already enrolled.
   --ssh-user NAME   SSH user to advertise (default: the invoking user)
   --interface NAME  WireGuard interface name (default: wg0)
-  --binary PATH     Use this binary instead of ./tailnet-agent
+  --binary PATH     Use this binary instead of ./hyperlocal-agent
 USAGE
 }
 
@@ -59,7 +59,7 @@ fi
 
 # Prefer an explicitly named binary, then one next to this script.
 if [[ -z "$BINARY_SRC" ]]; then
-    for candidate in ./tailnet-agent "$(dirname "$0")/tailnet-agent" "$(dirname "$0")/../../bin/tailnet-agent"; do
+    for candidate in ./hyperlocal-agent "$(dirname "$0")/hyperlocal-agent" "$(dirname "$0")/../../bin/hyperlocal-agent"; do
         if [[ -x "$candidate" ]]; then
             BINARY_SRC="$candidate"
             break
@@ -68,7 +68,7 @@ if [[ -z "$BINARY_SRC" ]]; then
 fi
 
 if [[ ! -x "${BINARY_SRC:-}" ]]; then
-    echo "Could not find the tailnet-agent binary. Pass --binary PATH." >&2
+    echo "Could not find the hyperlocal-agent binary. Pass --binary PATH." >&2
     exit 1
 fi
 
@@ -97,11 +97,11 @@ if [[ "$OS" == "Darwin" ]]; then
     fi
 
     # pf only consults the agent's anchor if the main ruleset references it.
-    if ! grep -q "anchor \"tailnet\"" /etc/pf.conf 2>/dev/null; then
-        echo "    WARNING: /etc/pf.conf does not reference the tailnet anchor, so"
+    if ! grep -q "anchor \"hyperlocal\"" /etc/pf.conf 2>/dev/null; then
+        echo "    WARNING: /etc/pf.conf does not reference the hyperlocal anchor, so"
         echo "             policy will not be enforced. Add these two lines:"
-        echo "               anchor \"tailnet\""
-        echo "               load anchor \"tailnet\" from \"/etc/pf.anchors/tailnet\""
+        echo "               anchor \"hyperlocal\""
+        echo "               load anchor \"hyperlocal\" from \"/etc/pf.anchors/hyperlocal\""
         echo "             then: sudo pfctl -f /etc/pf.conf -e"
     fi
 elif ! command -v nft >/dev/null 2>&1; then
@@ -132,10 +132,10 @@ fi
 echo "==> Installing the service"
 
 if [[ "$OS" == "Darwin" ]]; then
-    PLIST_SRC="$(dirname "$0")/../deploy/tailnet-agent.plist"
-    PLIST_DEST=/Library/LaunchDaemons/com.mcgstrategic.tailnet-agent.plist
+    PLIST_SRC="$(dirname "$0")/../deploy/hyperlocal-agent.plist"
+    PLIST_DEST=/Library/LaunchDaemons/com.mcgstrategic.hyperlocal-agent.plist
 
-    sed -e "s|<string>/usr/local/bin/tailnet-agent</string>|<string>$BINARY_DEST</string>|" \
+    sed -e "s|<string>/usr/local/bin/hyperlocal-agent</string>|<string>$BINARY_DEST</string>|" \
         "$PLIST_SRC" > "$PLIST_DEST"
     chmod 0644 "$PLIST_DEST"
 
@@ -147,12 +147,12 @@ if [[ "$OS" == "Darwin" ]]; then
     "$BINARY_DEST" status --state-dir "$STATE_DIR"
     echo
     echo "Approve it in the admin panel if it is still pending, then:"
-    echo "  sudo launchctl list | grep tailnet"
-    echo "  tail -f /var/log/tailnet-agent.log"
+    echo "  sudo launchctl list | grep hyperlocal"
+    echo "  tail -f /var/log/hyperlocal-agent.log"
     exit 0
 fi
 
-UNIT_SRC="$(dirname "$0")/../deploy/tailnet-agent.service"
+UNIT_SRC="$(dirname "$0")/../deploy/hyperlocal-agent.service"
 
 if [[ -f "$UNIT_SRC" ]]; then
     # The packaged unit carries the default paths so it is readable and usable
@@ -163,7 +163,7 @@ if [[ -f "$UNIT_SRC" ]]; then
 else
     cat > "$UNIT_DEST" <<UNIT
 [Unit]
-Description=Tailnet Control agent
+Description=Hyperlocal agent
 After=network-online.target
 Wants=network-online.target
 
@@ -181,7 +181,7 @@ fi
 
 if command -v systemctl >/dev/null 2>&1; then
     systemctl daemon-reload
-    systemctl enable --now tailnet-agent
+    systemctl enable --now hyperlocal-agent
 else
     # Not every machine runs systemd. Everything else is already in place, so
     # say what remains rather than failing at the last step.
@@ -194,5 +194,5 @@ echo "Installed. This device's address and status:"
 "$BINARY_DEST" status --state-dir "$STATE_DIR"
 echo
 echo "Approve it in the admin panel if it is still pending, then:"
-echo "  systemctl status tailnet-agent"
-echo "  journalctl -u tailnet-agent -f"
+echo "  systemctl status hyperlocal-agent"
+echo "  journalctl -u hyperlocal-agent -f"

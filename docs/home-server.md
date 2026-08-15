@@ -68,7 +68,7 @@ Create a reusable enrollment token with two uses, then run the following command
 on each machine, substituting your control plane URL and the token value.
 
 ```bash
-tailnet-agent enroll --server https://your-control-plane --token tnc_... --ssh-user you
+hyperlocal-agent enroll --server https://your-control-plane --token hl_... --ssh-user you
 ```
 
 Return to the admin panel and approve both devices.
@@ -85,7 +85,7 @@ Description=Hyperlocal agent
 After=network-online.target
 
 [Service]
-ExecStart=/usr/local/bin/tailnet-agent run --apply --interval 1m
+ExecStart=/usr/local/bin/hyperlocal-agent run --apply --interval 1m
 Restart=always
 
 [Install]
@@ -109,8 +109,8 @@ UDP port.
 On the machine with the public address, start the relay.
 
 ```bash
-TAILNET_RELAY_SECRET=$(openssl rand -base64 32) \
-  tailnet-relay --listen 0.0.0.0:3478 --health 127.0.0.1:3479
+HYPERLOCAL_RELAY_SECRET=$(openssl rand -base64 32) \
+  hyperlocal-relay --listen 0.0.0.0:3478 --health 127.0.0.1:3479
 ```
 
 Then, in the admin panel, open **System settings** and enter the relay endpoint,
@@ -165,10 +165,10 @@ passwords.
 | Symptom | Cause and remedy |
 |---|---|
 | The agent reports `waiting for an operator to approve this device` | The device has not been approved. Approve it in the admin panel |
-| The tunnel is established, but nothing connects | Confirm that the ACL grants the port you need. `nft list table inet tailnet` shows the rules the agent installed |
+| The tunnel is established, but nothing connects | Confirm that the ACL grants the port you need. `nft list table inet hyperlocal` shows the rules the agent installed |
 | No handshake ever appears, and no relay is configured | There is no reachable endpoint. Forward a UDP port, or enable the relay |
 | The connection works, then stops after the machine changes network | This is expected briefly. The agent re-detects the path and falls back within one or two polls |
 
-Run `tailnet-agent status` on either machine to see what the agent believes its
-configuration to be. The command does not print the private key or the device
+Run `hyperlocal-agent status` on either machine to see what the agent believes
+its configuration to be. The command does not print the private key or the device
 credential.

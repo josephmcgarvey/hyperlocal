@@ -22,7 +22,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/mcgstrategic/tailnet-control/agent/internal/relayproto"
+	"github.com/mcgstrategic/hyperlocal-control/agent/internal/relayproto"
 )
 
 // keepaliveInterval refreshes the relay session, and with it the NAT mapping

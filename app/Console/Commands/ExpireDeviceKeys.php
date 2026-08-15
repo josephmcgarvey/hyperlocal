@@ -10,7 +10,7 @@ use Illuminate\Support\Carbon;
 
 class ExpireDeviceKeys extends Command
 {
-    protected $signature = 'tailnet:expire-device-keys';
+    protected $signature = 'hyperlocal:expire-device-keys';
 
     protected $description = 'Revoke WireGuard keys that have passed their expiry';
 

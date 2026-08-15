@@ -43,7 +43,7 @@ it('attributes console activity to the system rather than a user', function () {
 it('redacts values whose key names a secret', function () {
     recorder()->record(AuditAction::EnrollmentTokenCreated, changes: [
         'after' => [
-            'prefix' => 'tnc_abcd',
+            'prefix' => 'hl_abcd',
             'token_hash' => str_repeat('a', 64),
             'password' => 'hunter2',
             'wireguard_private_key' => 'should-never-appear',
@@ -56,7 +56,7 @@ it('redacts values whose key names a secret', function () {
         ->and($changes['after']['password'])->toBe(AuditRecorder::REDACTED)
         ->and($changes['after']['wireguard_private_key'])->toBe(AuditRecorder::REDACTED)
         // The non-secret identifying fragment is deliberately kept.
-        ->and($changes['after']['prefix'])->toBe('tnc_abcd');
+        ->and($changes['after']['prefix'])->toBe('hl_abcd');
 });
 
 it('never persists a raw enrollment token, whatever key it arrives under', function () {

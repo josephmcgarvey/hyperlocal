@@ -46,7 +46,7 @@ class AuditRecorder
      * @var list<string>
      */
     private const SENSITIVE_VALUE_PATTERNS = [
-        '/^tnc_[A-Za-z0-9]{8,}$/',      // enrollment token plaintext
+        '/^hl_[A-Za-z0-9]{8,}$/',      // enrollment token plaintext
         '/^[0-9]+\|[A-Za-z0-9]{20,}$/', // Sanctum personal access token
     ];
 

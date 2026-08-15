@@ -31,9 +31,9 @@
         <!-- The schema uses PostgreSQL inet/cidr/jsonb types and the address
              allocator relies on SELECT ... FOR UPDATE, neither of which SQLite
              supports. Create the database once with:
-             sudo -u postgres createdb -O tailnet_app tailnet_control_testing -->
+             sudo -u postgres createdb -O hyperlocal_app hyperlocal_control_testing -->
         <env name="DB_CONNECTION" value="pgsql"/>
-        <env name="DB_DATABASE" value="tailnet_control_testing"/>
+        <env name="DB_DATABASE" value="hyperlocal_control_testing"/>
         <env name="DB_URL" value=""/>
         <env name="MAIL_MAILER" value="array"/>
         <env name="QUEUE_CONNECTION" value="sync"/>

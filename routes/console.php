@@ -13,23 +13,23 @@ Artisan::command('inspire', function () {
 | Schedule
 |--------------------------------------------------------------------------
 |
-| Run by the tailnet-control-scheduler service.
+| Run by the hyperlocal-control-scheduler service.
 |
 */
 
 // Stored responses carry the credential handed out by an enrollment claim, so
 // they are dropped as soon as no agent could plausibly still be retrying.
-Schedule::command('tailnet:prune-idempotency-keys')
+Schedule::command('hyperlocal:prune-idempotency-keys')
     ->hourly()
     ->withoutOverlapping();
 
 // An expiry that nothing enforces is decoration. This revokes lapsed keys so
 // the next compiled peer map drops the device until its agent rotates.
-Schedule::command('tailnet:expire-device-keys')
+Schedule::command('hyperlocal:expire-device-keys')
     ->everyFifteenMinutes()
     ->withoutOverlapping();
 
-Schedule::command('tailnet:prune-audit-events')
+Schedule::command('hyperlocal:prune-audit-events')
     ->dailyAt('03:30')
     ->withoutOverlapping();
 

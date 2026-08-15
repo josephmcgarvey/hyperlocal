@@ -32,7 +32,7 @@ class NetworkFactory extends Factory
             'slug' => Str::slug($name).'-'.Str::lower(Str::random(4)),
             'ipv4_cidr' => sprintf('100.%d.%d.0/24', 64 + intdiv($block, 256), $block % 256),
             'ipv6_cidr' => null,
-            'dns_settings' => ['search_domains' => ['tailnet.internal']],
+            'dns_settings' => ['search_domains' => ['hyperlocal.internal']],
             'relay_settings' => null,
             'key_rotation_days' => 180,
             'auto_approve_devices' => false,

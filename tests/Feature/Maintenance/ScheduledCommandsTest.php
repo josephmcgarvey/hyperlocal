@@ -19,9 +19,9 @@ it('registers the maintenance work on the schedule', function (string $command) 
 
     expect($scheduled)->toContain($command);
 })->with([
-    'tailnet:prune-idempotency-keys',
-    'tailnet:expire-device-keys',
-    'tailnet:prune-audit-events',
+    'hyperlocal:prune-idempotency-keys',
+    'hyperlocal:expire-device-keys',
+    'hyperlocal:prune-audit-events',
     'sanctum:prune-expired',
 ]);
 
@@ -45,7 +45,7 @@ it('prunes idempotency keys past the retry window', function () {
         'created_at' => Carbon::now()->subHour(),
     ]);
 
-    $this->artisan('tailnet:prune-idempotency-keys')->assertSuccessful();
+    $this->artisan('hyperlocal:prune-idempotency-keys')->assertSuccessful();
 
     expect(IdempotencyKey::pluck('key')->all())->toBe(['fresh']);
 });
@@ -57,7 +57,7 @@ it('honours a custom retention window', function () {
         'created_at' => Carbon::now()->subHours(3),
     ]);
 
-    $this->artisan('tailnet:prune-idempotency-keys', ['--hours' => 1])->assertSuccessful();
+    $this->artisan('hyperlocal:prune-idempotency-keys', ['--hours' => 1])->assertSuccessful();
 
     expect(IdempotencyKey::count())->toBe(0);
 });
@@ -73,7 +73,7 @@ it('revokes a key that has passed its expiry', function () {
     $expired = DeviceKey::factory()->expired()->create(['device_id' => $device->id]);
     $current = DeviceKey::factory()->create(['device_id' => $device->id]);
 
-    $this->artisan('tailnet:expire-device-keys')->assertSuccessful();
+    $this->artisan('hyperlocal:expire-device-keys')->assertSuccessful();
 
     expect($expired->fresh()->revoked_at)->not->toBeNull()
         ->and($current->fresh()->revoked_at)->toBeNull();
@@ -89,7 +89,7 @@ it('drops a device from peer maps once its key expires', function () {
 
     AclRule::factory()->between(['*'], ['*'])->create(['network_id' => $network->id]);
 
-    $this->artisan('tailnet:expire-device-keys')->assertSuccessful();
+    $this->artisan('hyperlocal:expire-device-keys')->assertSuccessful();
 
     // This is what makes expiry mean something: the peer stops being routable
     // until its agent rotates.
@@ -103,7 +103,7 @@ it('audits an expiry-driven revocation', function () {
     DeviceKey::factory()->expired()->create(['device_id' => $device->id]);
     AuditEvent::query()->delete();
 
-    $this->artisan('tailnet:expire-device-keys')->assertSuccessful();
+    $this->artisan('hyperlocal:expire-device-keys')->assertSuccessful();
 
     $event = AuditEvent::where('action', AuditAction::DeviceKeyRotated)->sole();
 
@@ -118,7 +118,7 @@ it('leaves an already-revoked key alone', function () {
         'revoked_at' => $revokedAt,
     ]);
 
-    $this->artisan('tailnet:expire-device-keys')->assertSuccessful();
+    $this->artisan('hyperlocal:expire-device-keys')->assertSuccessful();
 
     expect($key->fresh()->revoked_at->timestamp)->toBe($revokedAt->timestamp);
 });
@@ -133,7 +133,7 @@ it('trims the audit trail to the retention window', function () {
     AuditEvent::factory()->create(['created_at' => Carbon::now()->subYears(2)]);
     AuditEvent::factory()->create(['created_at' => Carbon::now()->subDay()]);
 
-    $this->artisan('tailnet:prune-audit-events')->assertSuccessful();
+    $this->artisan('hyperlocal:prune-audit-events')->assertSuccessful();
 
     expect(AuditEvent::count())->toBe(1);
 });
@@ -141,7 +141,7 @@ it('trims the audit trail to the retention window', function () {
 it('deletes in batches so a long backlog does not run as one statement', function () {
     AuditEvent::factory()->count(5)->create(['created_at' => Carbon::now()->subYears(2)]);
 
-    $this->artisan('tailnet:prune-audit-events', ['--days' => 1, '--chunk' => 2])
+    $this->artisan('hyperlocal:prune-audit-events', ['--days' => 1, '--chunk' => 2])
         ->assertSuccessful();
 
     expect(AuditEvent::count())->toBe(0);

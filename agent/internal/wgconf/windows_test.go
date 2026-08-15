@@ -41,7 +41,7 @@ func windowsApplier(t *testing.T, runner *windowsRunner) *WindowsApplier {
 	t.Helper()
 
 	return &WindowsApplier{
-		Interface: "tailnet",
+		Interface: "hyperlocal",
 		ConfigDir: t.TempDir(),
 		Run:       runner.run,
 	}
@@ -88,7 +88,7 @@ func TestWindowsSyncsAnAlreadyRunningTunnel(t *testing.T) {
 		t.Errorf("a running tunnel should be synced, not reinstalled:\n%s", joined)
 	}
 
-	if !strings.Contains(joined, "wg.exe syncconf tailnet") {
+	if !strings.Contains(joined, "wg.exe syncconf hyperlocal") {
 		t.Errorf("expected syncconf on the running tunnel:\n%s", joined)
 	}
 }
@@ -141,7 +141,7 @@ func TestWindowsWritesAnOwnerOnlyConfig(t *testing.T) {
 		t.Fatalf("Apply() error = %v", err)
 	}
 
-	path := filepath.Join(applier.ConfigDir, "tailnet.conf")
+	path := filepath.Join(applier.ConfigDir, "hyperlocal.conf")
 
 	info, err := os.Stat(path)
 	if err != nil {
