@@ -1,9 +1,9 @@
 {
     "$schema": "https://getcomposer.org/schema.json",
-    "name": "laravel/laravel",
+    "name": "josephmcgarvey/hyperlocal-control",
     "type": "project",
-    "description": "The skeleton application for the Laravel framework.",
-    "keywords": ["laravel", "framework"],
+    "description": "Hyperlocal: a self-hosted control plane for private device networking.",
+    "keywords": ["wireguard", "networking", "vpn", "laravel", "filament"],
     "license": "MIT",
     "require": {
         "php": "^8.5",
