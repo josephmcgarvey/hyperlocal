@@ -35,8 +35,19 @@ class AdminPanelProvider extends PanelProvider
             // firewall table, the database and every deployed unit file.
             //
             // Stated here rather than left to APP_NAME so the interface keeps
-            // its name even if that environment variable is changed.
+            // its name even if that environment variable is changed. The logo
+            // replaces this visually, but it is still the accessible name, the
+            // page title and the logo's alt text.
             ->brandName('Hyperlocal')
+
+            // Returned as a view, not a path. Filament inlines a brand logo
+            // that implements Htmlable and wraps a string in <img>; only the
+            // inlined form lets the artwork's fill="currentColor" resolve
+            // against the panel's text colour, so one file covers both themes
+            // and there is no dark-mode variant to keep in step.
+            ->brandLogo(fn () => view('filament.brand-logo'))
+            ->brandLogoHeight('2rem')
+            ->favicon(asset('favicon.svg'))
 
             ->login()
             ->colors([

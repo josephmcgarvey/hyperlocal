@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-35.345 -5 186 186" role="img" aria-label="Hyperlocal" style="fill-rule:evenodd;clip-rule:evenodd">
+    <title>Hyperlocal</title>
+    <!--
+        The mark, centred in a square with padding for tab-strip rendering.
+
+        A favicon is loaded outside any page, so currentColor has nothing to
+        resolve against and the fill is set here instead. The browser reports
+        the user's theme to the SVG, so the mark stays legible on both a light
+        and a dark tab strip rather than disappearing into one of them.
+    -->
+    <style>
+        path { fill: #0D1520; }
+        @media (prefers-color-scheme: dark) {
+            path { fill: #E7EDF4; }
+        }
+    </style>
+    <g transform="matrix(1,0,0,0.758523,-36,-10.607955)">
+        <path d="M70,153.73L70,195.588C70,207.958 62.383,218 53,218C43.617,218 36,207.958 36,195.588L36,64.412C36,52.042 43.617,42 53,42C62.383,42 70,52.042 70,64.412L70,106.27L97.191,106.27C92.912,112.569 90.309,120.887 90.309,130C90.309,139.113 92.912,147.431 97.191,153.73L70,153.73ZM117.309,96.382L117.309,36.397C117.309,24.027 124.926,13.985 134.309,13.985C143.692,13.985 151.309,24.027 151.309,36.397L151.309,223.603C151.309,235.973 143.692,246.015 134.309,246.015C124.926,246.015 117.309,235.973 117.309,223.603L117.309,163.618C131.383,163.618 142.809,148.554 142.809,130C142.809,111.446 131.383,96.382 117.309,96.382ZM116.309,106.27C126.243,106.27 134.309,116.903 134.309,130C134.309,143.097 126.243,153.73 116.309,153.73C106.374,153.73 98.309,143.097 98.309,130C98.309,116.903 106.374,106.27 116.309,106.27Z"/>
+    </g>
+</svg>

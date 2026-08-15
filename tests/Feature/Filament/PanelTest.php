@@ -319,3 +319,36 @@ it('shows the product name on the sign-in page', function () {
         ->assertOk()
         ->assertSee('Hyperlocal', escape: false);
 });
+
+it('renders the logo inline rather than as an image', function () {
+    // The artwork is monochrome and fills with currentColor, so it is only
+    // legible in both themes when it is inlined into the page. Filament wraps
+    // a string logo in <img>, where currentColor has nothing to resolve
+    // against and the mark renders black on the dark theme's dark ground.
+    $response = $this->get('/admin/login')->assertOk();
+
+    $response->assertSee('<svg', escape: false)
+        ->assertSee('fill="currentColor"', escape: false)
+        ->assertDontSee('<img alt="Hyperlocal"', escape: false);
+});
+
+it('keeps the product name as the logo\'s accessible name', function () {
+    // The logo replaces the brand name visually, so the name has to survive
+    // somewhere a screen reader will reach.
+    $this->get('/admin/login')
+        ->assertOk()
+        ->assertSee('aria-label="Hyperlocal"', escape: false);
+});
+
+it('serves a favicon that adapts to the browser theme', function () {
+    expect(Filament::getPanel('admin')->getFavicon())->toEndWith('/favicon.svg');
+
+    $favicon = public_path('favicon.svg');
+
+    expect($favicon)->toBeFile();
+
+    // A favicon loads outside any page, so it cannot inherit a colour. Without
+    // the media query it would render dark-on-dark in a dark tab strip.
+    expect(file_get_contents($favicon))
+        ->toContain('prefers-color-scheme: dark');
+});
