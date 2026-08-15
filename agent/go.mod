@@ -1,3 +1,3 @@
-module github.com/mcgstrategic/hyperlocal-control/agent
+module github.com/josephmcgarvey/hyperlocal-control/agent
 
 go 1.22

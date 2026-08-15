@@ -20,7 +20,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/mcgstrategic/hyperlocal-control/agent/internal/relayserver"
+	"github.com/josephmcgarvey/hyperlocal-control/agent/internal/relayserver"
 )
 
 const usage = `hyperlocal-relay

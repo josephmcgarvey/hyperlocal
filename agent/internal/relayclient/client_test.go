@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/mcgstrategic/hyperlocal-control/agent/internal/relayproto"
-	"github.com/mcgstrategic/hyperlocal-control/agent/internal/relayserver"
-	"github.com/mcgstrategic/hyperlocal-control/agent/internal/wgkey"
+	"github.com/josephmcgarvey/hyperlocal-control/agent/internal/relayproto"
+	"github.com/josephmcgarvey/hyperlocal-control/agent/internal/relayserver"
+	"github.com/josephmcgarvey/hyperlocal-control/agent/internal/wgkey"
 )
 
 const secret = "relay-shared-secret"

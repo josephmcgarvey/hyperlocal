@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/mcgstrategic/hyperlocal-control/agent/internal/api"
+	"github.com/josephmcgarvey/hyperlocal-control/agent/internal/api"
 )
 
 // delimiter separates fields in the format string.
