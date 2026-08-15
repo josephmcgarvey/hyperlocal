@@ -1,68 +1,96 @@
 # Getting started
 
-A complete walkthrough, assuming no prior knowledge of private networking. By
-the end you will have a server running the admin panel, and your machines able
-to reach each other directly and privately, wherever they are.
+This document is a complete walkthrough of installing Hyperlocal, written for a
+reader with no prior knowledge of private networking. When you have finished, you
+will have a server running the administration panel and a set of machines that
+can reach one another directly and privately from any location.
 
-Budget about an hour for the server and ten minutes per machine.
+Allow approximately one hour for the server and approximately ten minutes for
+each machine you add.
+
+## How to read this document
+
+Every step begins with a line naming the machine on which you perform it. The
+machines referred to are the following.
+
+| Machine | What it is |
+|---|---|
+| **The control plane server** | The Linux server that runs the administration panel |
+| **Your workstation** | The computer you are sitting at while you work through this guide |
+| **The admin panel** | The web interface, opened in a browser on your workstation |
+| **A client machine** | Each machine that you are adding to the private network |
+| **The relay server** | An optional additional server, covered in Part 5 |
+
+Where a step is performed on your workstation but affects a remote machine, both
+are named.
 
 ---
 
 ## What you are building
 
-Three pieces, each with one job.
+The system consists of three components, each of which performs a distinct
+function.
 
-**The control plane** is the Laravel app in this repository. It runs on a server
-with a public address and is the brain: it knows which machines exist, what
-addresses they have, and who may talk to whom. It never carries your actual
-traffic.
+**The control plane** is the Laravel application in this repository. It runs on a
+server with a public address and holds the record of which machines exist, which
+address each machine has been assigned, and what policy governs communication
+between them. It never carries your traffic.
 
-**The agent** is a small program on each of your machines. It asks the control
-plane "what should my network look like?", then configures the machine to match.
+**The agent** is a small program that runs on each of your machines. At a regular
+interval it asks the control plane what the machine's network configuration
+should be, and then applies that configuration locally.
 
-**WireGuard** is the encryption. It is built into Linux, and installed as an app
-on macOS and Windows. Your machines talk to each other *directly* over
-WireGuard — your data never passes through the control plane.
+**WireGuard** provides the encryption. It is built into Linux and is installed as
+an application on macOS and Windows. Your machines establish encrypted tunnels
+directly to one another, which means that your data does not pass through the
+control plane at any point.
 
-That last point matters. If the server goes down, existing connections keep
-working. The server hands out configuration; it is not in the middle.
+That last point has a practical consequence. Because the control plane
+distributes configuration rather than relaying traffic, connections that are
+already established continue to work if the server becomes unavailable. Machines
+will not receive policy changes until it returns, but existing tunnels are
+unaffected.
 
 ### The private addresses
 
-Each machine gets a permanent private address, like `100.100.0.3`. These
-addresses only exist inside your network. Once set up, you type
-`ssh you@100.100.0.3` and it works whether the machine is in the next room or
-another country.
+Each machine is assigned a permanent private address, such as `100.100.0.3`.
+These addresses exist only within your network. Once installation is complete,
+the command `ssh you@100.100.0.3` connects to that machine whether it is in the
+next room or in another country.
 
-### A note on jargon
+### Terminology
 
-| Term | Meaning |
+| Term | Definition |
 |---|---|
-| **Control plane** | The server that decides things but carries no traffic |
-| **Agent** | The program on each machine that applies the decisions |
-| **Network** | Your private network as a whole |
-| **Peer** | Another machine on your network |
-| **ACL** | The rules for who may talk to whom |
-| **Enrollment token** | A short-lived password used once to join a machine |
+| **Control plane** | The server that distributes configuration but carries no traffic |
+| **Agent** | The program on each machine that applies the configuration it receives |
+| **Network** | Your private network considered as a whole |
+| **Peer** | Another machine that your machine is permitted to communicate with |
+| **ACL** | The ordered set of rules determining which machines may communicate |
+| **Enrollment token** | A short-lived credential presented once by a machine in order to join |
 
 ---
 
-# Part 1 — The server
+# Part 1 — The control plane server
 
-You need a Linux server with a public IP address and a domain name pointing at
-it. Any cheap VPS works. This guide uses Ubuntu 24.04.
+You need a Linux server with a public IP address, and a domain name whose DNS
+record points at that address. Any inexpensive virtual private server is
+sufficient. This guide assumes Ubuntu 24.04.
 
-> **Prefer managed hosting?** [`deployment.md`](deployment.md) covers running the
-> control plane on Laravel Cloud instead, which skips this entire part — no
-> nginx, no certbot, no systemd — and puts the relay on a RunCloud server. Come
-> back at Part 2 once it is up.
+> **If you would prefer managed hosting,** [`deployment.md`](deployment.md)
+> describes running the control plane on Laravel Cloud instead. That approach
+> replaces this entire part of the guide, since it requires no nginx, no certbot
+> and no systemd configuration. Return here at Part 2 once the control plane is
+> running.
 
-Log in over SSH, then work through the following.
+**Perform every step in this part on:** the control plane server, over SSH.
+
+Connect to the server before you begin.
 
 ## Step 1: Install the software
 
-The app needs PHP 8.5, which is newer than Ubuntu ships, so add the PPA that
-carries it.
+The application requires PHP 8.5, which is newer than the version Ubuntu ships,
+so you must first add the package repository that provides it.
 
 ```bash
 sudo apt update
@@ -71,7 +99,7 @@ sudo add-apt-repository -y ppa:ondrej/php
 sudo apt update
 ```
 
-Now install everything:
+Now install the application's dependencies.
 
 ```bash
 sudo apt install -y \
@@ -80,13 +108,16 @@ sudo apt install -y \
   postgresql nginx git unzip curl
 ```
 
-What each part does:
+The most important of those packages perform the following roles.
 
-- **php8.5-fpm** runs the app; **nginx** receives web requests and passes them to it.
-- **php8.5-pgsql** lets PHP talk to PostgreSQL. Without it nothing connects.
-- **postgresql** stores your devices, policy and audit log.
+- **php8.5-fpm** executes the application, and **nginx** receives web requests
+  and passes them to it.
+- **php8.5-pgsql** allows PHP to communicate with PostgreSQL. Without this
+  extension the application cannot connect to its database at all.
+- **postgresql** stores your devices, your policy and your audit log.
 
-Add Composer (PHP's package manager) and Node (builds the admin panel's CSS):
+Next install Composer, which is PHP's package manager, and Node.js, which builds
+the administration panel's stylesheets.
 
 ```bash
 curl -sS https://getcomposer.org/installer | php
@@ -96,29 +127,36 @@ curl -fsSL https://deb.nodesource.com/setup_24.x | sudo -E bash -
 sudo apt install -y nodejs
 ```
 
-Check it worked:
+Confirm that each installation succeeded before continuing.
 
 ```bash
-php -v          # should say 8.5.x
-psql --version  # should say 16.x
-node -v         # should say v24.x
+php -v          # should report 8.5.x
+psql --version  # should report 16.x
+node -v         # should report v24.x
 ```
+
+If PHP reports a version earlier than 8.5, the repository added above was not
+applied. Run `sudo apt update` again and reinstall.
 
 ## Step 2: Create the database
 
-PostgreSQL needs a database and a user for the app.
+PostgreSQL requires a database and a database user for the application.
 
 ```bash
 sudo -u postgres createuser tailnet_app --pwprompt
 sudo -u postgres createdb tailnet_control -O tailnet_app
 ```
 
-It will ask for a password. **Choose a strong one and write it down** — you need
-it in the next step.
+The first command prompts you for a password. **Choose a strong password and
+record it**, because you must enter it in Step 4.
 
-`-O tailnet_app` makes that user the owner, so the app can create its own tables.
+The `-O tailnet_app` option makes that user the owner of the database, which is
+what allows the application to create its own tables during migration.
 
-## Step 3: Get the code
+## Step 3: Obtain the code
+
+Create the directory the application will live in, then clone the repository into
+it.
 
 ```bash
 sudo mkdir -p /var/www
@@ -129,15 +167,15 @@ git clone https://github.com/josephmcgarvey/tailnet-control.git
 cd tailnet-control
 ```
 
-If the repository is private, GitHub will ask you to authenticate. The easiest
-way is the GitHub CLI:
+If the repository is private, GitHub will ask you to authenticate. The most
+straightforward method is the GitHub command-line tool.
 
 ```bash
 sudo apt install -y gh
 gh auth login
 ```
 
-Install the app's dependencies:
+Now install the application's dependencies and build its assets.
 
 ```bash
 composer install --no-dev --optimize-autoloader
@@ -145,18 +183,19 @@ npm install
 npm run build
 ```
 
-`--no-dev` skips testing tools you do not need on a server.
+The `--no-dev` option omits the testing tools, which are not needed on a server.
 
-## Step 4: Configure
+## Step 4: Configure the application
 
-Copy the example configuration and open it:
+Copy the example configuration file and open it for editing.
 
 ```bash
 cp .env.example .env
 nano .env
 ```
 
-Change these lines (leave everything else alone):
+Change the following values, and leave every other line as it is. Substitute your
+own domain name, and the database password you chose in Step 2.
 
 ```ini
 APP_NAME="Hyperlocal"
@@ -174,23 +213,28 @@ DB_PASSWORD=the-password-you-chose-in-step-2
 SESSION_SECURE_COOKIE=true
 ```
 
-**`APP_DEBUG=false` is not optional.** With it on, errors return a full stack
-trace showing file paths and configuration to anyone who triggers one.
+**Setting `APP_DEBUG` to `false` is required rather than recommended.** The agent
+API must be reachable from the public internet so that devices can enrol. If
+debug mode is enabled, any malformed request to that API returns a full stack
+trace, disclosing your file paths and configuration to whoever sent it.
 
-Save with `Ctrl+O`, `Enter`, then exit with `Ctrl+X`.
+Save the file with `Ctrl+O` followed by `Enter`, then exit with `Ctrl+X`.
 
-Generate the encryption key and create the tables:
+Generate the application's encryption key and create its database tables.
 
 ```bash
 php artisan key:generate
 php artisan migrate --force
 ```
 
-`--force` confirms you meant to run migrations on a production system.
+The `--force` option confirms that you intend to run migrations against a
+production system, which the command otherwise refuses to do without an
+interactive prompt.
 
-## Step 5: Set permissions
+## Step 5: Set the file permissions
 
-The web server runs as `www-data` and needs to write logs and caches:
+The web server runs as the `www-data` user and must be able to write the
+application's logs and caches.
 
 ```bash
 sudo chown -R www-data:www-data /var/www/tailnet-control/storage
@@ -199,20 +243,21 @@ sudo chown -R www-data:www-data /var/www/tailnet-control/bootstrap/cache
 
 ## Step 6: Configure nginx
 
-Create the site configuration:
+Create the site configuration file.
 
 ```bash
 sudo nano /etc/nginx/sites-available/tailnet-control
 ```
 
-Paste this, replacing `tailnet.yourdomain.com` with your domain:
+Paste the following configuration into it, replacing `tailnet.yourdomain.com`
+with your own domain name.
 
 ```nginx
 server {
     listen 80;
     server_name tailnet.yourdomain.com;
 
-    # Laravel serves everything through public/index.php
+    # Laravel serves every request through public/index.php
     root /var/www/tailnet-control/public;
     index index.php;
 
@@ -238,32 +283,43 @@ server {
 }
 ```
 
-Enable it and restart:
+Enable the site, remove the default site, check the configuration for errors, and
+reload nginx.
 
 ```bash
 sudo ln -s /etc/nginx/sites-available/tailnet-control /etc/nginx/sites-enabled/
 sudo rm -f /etc/nginx/sites-enabled/default
-sudo nginx -t          # checks for typos
+sudo nginx -t          # reports any syntax errors
 sudo systemctl reload nginx
 ```
 
-## Step 7: Turn on HTTPS
+Do not proceed until `nginx -t` reports that the configuration is successful.
 
-Agents send credentials to this server, so it must use HTTPS. Certbot gets a
-free certificate and renews it automatically.
+## Step 7: Enable HTTPS
+
+Agents transmit their credentials to this server on every heartbeat, so the
+server must use HTTPS. Certbot obtains a free certificate and renews it
+automatically.
 
 ```bash
 sudo apt install -y certbot python3-certbot-nginx
 sudo certbot --nginx -d tailnet.yourdomain.com
 ```
 
-Answer the prompts and choose to redirect HTTP to HTTPS when asked.
+Answer the prompts, and choose to redirect HTTP to HTTPS when you are asked.
+
+Certbot requires that your domain's DNS record already resolves to this server.
+If it fails, confirm that the record has propagated before trying again.
 
 ## Step 8: Start the background services
 
-Two things run continuously: a queue worker and a scheduler. The scheduler is
-what expires old keys and prunes the audit log — without it, key expiry is
-displayed but never enforced.
+Two processes run continuously: a queue worker and a scheduler. The scheduler is
+required rather than optional, because it runs the task that revokes expired
+device keys. Without it, key expiry dates are displayed in the interface but are
+never enforced. The scheduler also prunes the audit log and the stored
+idempotency records.
+
+Create the queue worker service.
 
 ```bash
 sudo nano /etc/systemd/system/tailnet-control-queue.service
@@ -286,6 +342,8 @@ RestartSec=3
 WantedBy=multi-user.target
 ```
 
+Then create the scheduler service.
+
 ```bash
 sudo nano /etc/systemd/system/tailnet-control-scheduler.service
 ```
@@ -307,7 +365,7 @@ RestartSec=3
 WantedBy=multi-user.target
 ```
 
-Start both:
+Enable and start both services, then confirm that they are running.
 
 ```bash
 sudo systemctl daemon-reload
@@ -315,74 +373,97 @@ sudo systemctl enable --now tailnet-control-queue tailnet-control-scheduler
 sudo systemctl status tailnet-control-queue --no-pager
 ```
 
+The status output should report `active (running)`.
+
 ## Step 9: Open the firewall
 
+Permit the ports the server needs and enable the firewall. Note that the SSH rule
+must come first, because enabling the firewall without it would close your own
+connection.
+
 ```bash
-sudo ufw allow 22/tcp     # SSH, so you do not lock yourself out
+sudo ufw allow 22/tcp     # SSH, so that you are not locked out
 sudo ufw allow 80/tcp
 sudo ufw allow 443/tcp
 sudo ufw enable
 ```
 
-## Step 10: Create your account
+## Step 10: Create your administrator account
+
+Create the account, which prompts you for a name, an email address and a
+password.
 
 ```bash
 cd /var/www/tailnet-control
 php artisan make:filament-user
 ```
 
-It asks for a name, email and password. Then make yourself an admin, which is
-needed for system settings:
+The account this creates has the `operator` role, which cannot reach system
+settings. Promote it to `admin` with the following command, substituting the
+email address you just used.
 
 ```bash
 php artisan tinker --execute="App\Models\User::where('email','you@example.com')->update(['role'=>'admin']);"
 ```
 
-Visit **https://tailnet.yourdomain.com/admin** and log in.
+Open **https://tailnet.yourdomain.com/admin** in a browser and sign in.
 
-The server is done.
+The control plane is now complete.
 
 ---
 
-# Part 2 — Set up your network
+# Part 2 — Configure your network
 
-All of this happens in the admin panel.
+**Perform every step in this part in:** the admin panel, in a browser on your
+workstation.
+
+Complete this part before installing the agent on any machine, because each
+machine requires an enrollment token that you create in the final step.
 
 ## Create a network
 
-Go to **Network → Networks → New network**.
+Navigate to **Network → Networks** and select **New network**. Complete the form
+using the following values.
 
-| Field | Value | Why |
+| Field | Suggested value | What it does |
 |---|---|---|
-| Name | `Home` | Anything you like |
-| Slug | `home` | Used internally; lowercase, no spaces |
-| IPv4 pool | `100.100.0.0/24` | The address range your machines get |
-| Credential lifetime | `180` | Days before a device must re-key |
+| Name | `Home` | A label for your own reference; any value is acceptable |
+| Slug | `home` | Used internally and in the API; use lowercase letters and hyphens only |
+| IPv4 pool | `100.100.0.0/24` | The range from which machine addresses are allocated |
+| Credential lifetime | `180` | The number of days before a device must renew its key |
 
-`100.100.0.0/24` gives you 254 addresses (`100.100.0.1` to `100.100.0.254`).
-This range is reserved for exactly this purpose and will not clash with your
-home or office network.
+The suggested pool `100.100.0.0/24` provides 254 usable addresses, from
+`100.100.0.1` to `100.100.0.254`. This range is reserved for carrier-grade NAT
+and is therefore very unlikely to conflict with the addresses used by your home
+or office network.
 
-Leave **Approve devices automatically** off. You want to see each machine before
-it joins.
+Leave **Approve devices automatically** disabled. When it is disabled, each
+machine that enrols must be approved by you before it receives any configuration,
+which allows you to confirm the identity of each machine before it joins.
 
 ## Create tags
 
-Tags are how you group machines so rules can refer to them.
+Tags group machines so that a single rule can refer to several of them.
 
-Go to **Policy → Tags** and create two:
+Navigate to **Policy → Tags** and create the following two tags.
 
 | Name | Slug |
 |---|---|
 | Laptops | `laptops` |
 | Servers | `servers` |
 
+Rules refer to tags by their slug, so the slug is the value you will use when
+writing policy.
+
 ## Create an access rule
 
-Nothing can talk to anything until you say so. This is deliberate: an empty
-policy means an empty network, not an open one.
+No machine may contact any other machine until you create a rule that permits it.
+This behaviour is deliberate: an empty policy produces a network in which nothing
+can communicate, rather than one in which everything can.
 
-Go to **Policy → ACL rules → New**:
+Navigate to **Policy → ACL rules** and select **New**. The values below permit
+machines tagged `laptops` to connect to machines tagged `servers` over SSH, and
+permit nothing else.
 
 | Field | Value |
 |---|---|
@@ -394,68 +475,104 @@ Go to **Policy → ACL rules → New**:
 | Protocol | TCP |
 | Ports | `22` |
 
-That reads: *laptops may reach servers, over SSH, and nothing else.*
+If you would prefer to permit all traffic while you confirm that the network
+functions, enter `*` for both the sources and the destinations, and set the
+protocol to **Any**. You can then narrow the rule once connectivity is
+established.
 
-To let everything talk freely while you are testing, use `*` for both sources
-and destinations and set the protocol to **Any**. Tighten it later.
+## Create an enrollment token
 
-## Mint an enrollment token
+An enrollment token is a short-lived credential that a machine presents once in
+order to join the network.
 
-This is the one-time password a machine uses to join.
+Navigate to **Network → Enrollment tokens** and select **Mint token**.
 
-Go to **Network → Enrollment tokens → Mint token**:
-
-| Field | Value |
+| Field | Value to enter |
 |---|---|
 | Network | Home |
-| Device tags | `laptops` (or `servers`) |
-| Expires at | An hour from now |
-| Reusable | On, if enrolling several machines |
-| Max uses | The number of machines |
+| Device tags | The tag to apply to machines using this token, such as `laptops` |
+| Expires at | One hour from now is sufficient for most installations |
+| Reusable | Enable this if you intend to enrol more than one machine |
+| Max uses | The number of machines you intend to enrol |
 
-**The token is shown once, immediately after saving. Copy it now.** It cannot be
-recovered — if you lose it, revoke it and mint another.
+**The token value is displayed only once, immediately after you save the record.
+Copy it at that point.** It cannot be retrieved afterwards, because the control
+plane stores only a hash of it. If you lose it, revoke the token and create
+another.
 
-Tags come from the token rather than from the machine, so a machine cannot put
-itself into a group you did not intend.
+Note that tags are applied by the token rather than declared by the machine. A
+machine therefore cannot place itself into a policy group that you did not intend
+it to join.
 
 ---
 
 # Part 3 — Client machines
 
-First, build the agent programs. Do this once on the server:
+## Build the agent binaries
+
+**Perform these steps on:** the control plane server.
+
+Each client machine requires the agent binary compiled for its operating system
+and processor architecture. Build all of them once, on the server.
 
 ```bash
 cd /var/www/tailnet-control/agent
 
 sudo apt install -y golang-go
-go version          # 1.22 or newer is enough
+go version          # 1.22 or newer is required
 
 make release
 ls ../dist/
 ```
 
-That produces a binary for every platform in `/var/www/tailnet-control/dist/`.
-Copy the right one to each machine.
+That produces a binary for every supported platform in
+`/var/www/tailnet-control/dist/`. Copy the appropriate one to each machine, as
+described in the sections that follow.
+
+The correct file for each platform is listed below.
+
+| Target machine | File |
+|---|---|
+| Linux, Intel or AMD processor | `tailnet-agent-linux-amd64` |
+| Linux, ARM processor, including Raspberry Pi | `tailnet-agent-linux-arm64` |
+| macOS, Apple Silicon | `tailnet-agent-darwin-arm64` |
+| macOS, Intel processor | `tailnet-agent-darwin-amd64` |
+| Windows, Intel or AMD processor | `tailnet-agent-windows-amd64.exe` |
+
+> **The agent is a command-line program, not a graphical installer.** It is
+> operated from a terminal. On Windows in particular, double-clicking the
+> executable opens a console window, prints usage information and closes again,
+> because the program has nothing to do without arguments. Nothing is broken when
+> this happens. Run it from a terminal as shown below.
 
 ## Linux
 
-**1. Install WireGuard:**
+**Perform these steps on:** each Linux client machine.
+
+### 1. Install WireGuard
+
+Install the WireGuard userspace tools. The kernel module itself is included in
+all currently supported Linux distributions.
 
 ```bash
 sudo apt install -y wireguard-tools
 ```
 
-**2. Copy the agent across.** From your laptop:
+### 2. Copy the agent onto the machine
+
+Run this command on the client machine to fetch the binary from the control plane
+server. Substitute `-arm64` for `-amd64` if the machine is a Raspberry Pi or
+another ARM server.
 
 ```bash
 scp you@tailnet.yourdomain.com:/var/www/tailnet-control/dist/tailnet-agent-linux-amd64 .
 chmod +x tailnet-agent-linux-amd64
 ```
 
-Use `-arm64` instead if the machine is a Raspberry Pi or ARM server.
+### 3. Enrol the machine and install the binary
 
-**3. Install and join:**
+Enrol the machine using the token you created in Part 2, then install the binary
+to a permanent location.
 
 ```bash
 sudo ./tailnet-agent-linux-amd64 enroll \
@@ -467,10 +584,15 @@ sudo ./tailnet-agent-linux-amd64 enroll \
 sudo install -m 0755 tailnet-agent-linux-amd64 /usr/local/bin/tailnet-agent
 ```
 
-It prints the address it was given, and that it is `pending` — waiting for you
-to approve it.
+The command prints the private address that has been allocated to this machine,
+together with the status `pending`. The machine is now registered but will not
+receive any configuration until you approve it, which you will do at the end of
+this part.
 
-**4. Run it in the background:**
+### 4. Run the agent continuously
+
+Create a systemd service unit so that the agent starts at boot and is restarted
+if it stops.
 
 ```bash
 sudo nano /etc/systemd/system/tailnet-agent.service
@@ -478,7 +600,7 @@ sudo nano /etc/systemd/system/tailnet-agent.service
 
 ```ini
 [Unit]
-Description=Tailnet agent
+Description=Hyperlocal agent
 After=network-online.target
 Wants=network-online.target
 
@@ -498,43 +620,54 @@ sudo systemctl daemon-reload
 sudo systemctl enable --now tailnet-agent
 ```
 
-`--apply` is what makes it actually configure the machine. Without it the agent
-only prints what it *would* do, which is useful for checking but connects
-nothing.
+The `--apply` option is what instructs the agent to configure the machine. If it
+is omitted, the agent prints the configuration that it would install but makes no
+changes, which is useful for inspection but establishes no connectivity.
 
 ## macOS
 
-**1. Install WireGuard** (needs [Homebrew](https://brew.sh)):
+**Perform these steps on:** each macOS client machine.
+
+### 1. Install WireGuard
+
+macOS does not include a WireGuard kernel module, so the userspace implementation
+is required in addition to the tools. Both are available through
+[Homebrew](https://brew.sh).
 
 ```bash
 brew install wireguard-tools wireguard-go
 ```
 
-macOS has no built-in WireGuard, so `wireguard-go` provides it.
+### 2. Enable the firewall anchor
 
-**2. Let the firewall rules apply.** Edit `/etc/pf.conf`:
+The macOS packet filter consults the agent's rules only if the main ruleset
+references the anchor into which those rules are loaded. Open the packet filter
+configuration.
 
 ```bash
 sudo nano /etc/pf.conf
 ```
 
-Add these two lines at the end:
+Add the following two lines at the end of the file.
 
 ```
 anchor "tailnet"
 load anchor "tailnet" from "/etc/pf.anchors/tailnet"
 ```
 
-Then:
+Then reload the configuration and enable the packet filter.
 
 ```bash
 sudo pfctl -f /etc/pf.conf -e
 ```
 
-Without this, macOS ignores the agent's rules — the tunnel still works, but your
-port restrictions are not enforced.
+If you omit this step, the tunnel will still be established and traffic will
+flow, but the protocol and port restrictions defined in your policy will not be
+enforced on this machine.
 
-**3. Copy the agent and join:**
+### 3. Copy the agent onto the machine and enrol it
+
+Substitute `-amd64` for `-arm64` if the machine has an Intel processor.
 
 ```bash
 scp you@tailnet.yourdomain.com:/var/www/tailnet-control/dist/tailnet-agent-darwin-arm64 .
@@ -547,9 +680,9 @@ sudo tailnet-agent enroll \
   --ssh-user $USER
 ```
 
-Use `-amd64` for an Intel Mac.
+### 4. Run the agent at startup
 
-**4. Run it at startup:**
+Create a launchd daemon definition.
 
 ```bash
 sudo nano /Library/LaunchDaemons/com.mcgstrategic.tailnet-agent.plist
@@ -583,13 +716,24 @@ sudo nano /Library/LaunchDaemons/com.mcgstrategic.tailnet-agent.plist
 sudo launchctl load -w /Library/LaunchDaemons/com.mcgstrategic.tailnet-agent.plist
 ```
 
+The daemon runs as `root` because creating a utun device and loading packet
+filter rules both require administrative privileges.
+
 ## Windows
 
-**1. Install WireGuard.** Download and run the installer from
-[wireguard.com/install](https://www.wireguard.com/install/). This provides the
-driver plus the `wireguard.exe` and `wg.exe` tools the agent needs.
+**Perform these steps on:** each Windows client machine, in an elevated
+PowerShell prompt.
 
-**2. Add it to your PATH.** Open PowerShell **as Administrator**:
+### 1. Install WireGuard
+
+Download and run the installer from
+[wireguard.com/install](https://www.wireguard.com/install/). This package
+provides the signed kernel driver together with the `wireguard.exe` and `wg.exe`
+programs, both of which the agent invokes.
+
+### 2. Add WireGuard to the system path
+
+Open PowerShell **as Administrator** and run the following.
 
 ```powershell
 $wg = 'C:\Program Files\WireGuard'
@@ -600,25 +744,27 @@ $wg = 'C:\Program Files\WireGuard'
 )
 ```
 
-Close and reopen PowerShell as Administrator, then check:
+Close the PowerShell window and open a new one as Administrator, then confirm
+that the change has taken effect.
 
 ```powershell
 wg version
 ```
 
-**3. Copy `tailnet-agent-windows-amd64.exe`** from the server's `dist/` folder to
-`C:\Program Files\Tailnet Agent\tailnet-agent.exe`. Create the folder first:
+### 3. Copy the agent onto the machine
+
+Create the installation directory, then copy
+`tailnet-agent-windows-amd64.exe` from the server's `dist/` folder to
+`C:\Program Files\Tailnet Agent\tailnet-agent.exe`.
 
 ```powershell
 New-Item -ItemType Directory -Force -Path 'C:\Program Files\Tailnet Agent'
 ```
 
-**4. Join the network.**
+If Windows reports that the file is blocked because it was downloaded from the
+internet, run `Unblock-File .\tailnet-agent.exe` before continuing.
 
-> `tailnet-agent.exe` is a command-line tool, not an installer. Double-clicking
-> it opens a console, prints its usage and closes again immediately — nothing is
-> broken, it simply has nothing to do without arguments. Run it from PowerShell
-> as shown below.
+### 4. Enrol the machine
 
 ```powershell
 cd 'C:\Program Files\Tailnet Agent'
@@ -629,7 +775,10 @@ cd 'C:\Program Files\Tailnet Agent'
     --ssh-user $env:USERNAME
 ```
 
-**5. Run it at startup:**
+### 5. Run the agent at startup
+
+Register a scheduled task that runs the agent as the `SYSTEM` account at startup
+and restarts it if it fails.
 
 ```powershell
 $exe = 'C:\Program Files\Tailnet Agent\tailnet-agent.exe'
@@ -649,87 +798,122 @@ Register-ScheduledTask -TaskName TailnetAgent -Action $action `
 Start-ScheduledTask -TaskName TailnetAgent
 ```
 
-> **One Windows limitation.** Windows enforces the *inbound* half of your rules —
-> what may reach this machine. It cannot enforce the outbound half, because
-> Windows Firewall always lets a block rule win over an allow rule, so
-> "block everything except these" cannot be expressed. In practice this is fine:
-> when a Windows machine connects to a Linux or Mac machine, that machine's own
-> inbound rules still apply.
+> **Windows does not enforce the outbound half of your policy.** Windows Firewall
+> always gives an explicit block rule precedence over an explicit allow rule, so
+> the rule structure that nftables and pf both express directly, in which the
+> tunnel is blocked and specific flows are then permitted, cannot be constructed.
+> A blanket outbound block rule would take precedence over every allow rule and
+> would disable the tunnel entirely.
+>
+> The practical effect is limited. What a machine will accept is determined by
+> that machine's own inbound rules, which it enforces itself, so a Windows
+> machine connecting to a Linux or macOS machine is still subject to your policy,
+> enforced at the receiving end.
 
 ## Approve your machines
 
-Back in the admin panel, go to **Network → Devices**. Each machine you enrolled
-is listed as **Pending**, with an orange badge on the menu.
+**Perform this step in:** the admin panel.
 
-Click **Approve** on each. Within a minute the agents pick up their
-configuration and the tunnels come up.
+Navigate to **Network → Devices**. Every machine that has enrolled is listed with
+the status **Pending**, and the navigation menu displays a badge showing how many
+are awaiting approval.
+
+Select **Approve** for each machine that you recognise. Each agent collects its
+configuration at its next poll, which occurs within one minute, and the tunnels
+are then established.
 
 ---
 
-# Part 4 — Test it
+# Part 4 — Verify the network
 
-In the panel, each device now shows an address like `100.100.0.2`. From one
-machine, ping another:
+**Perform these steps on:** any two client machines.
+
+Each device now displays an allocated address such as `100.100.0.2` on its page
+in the admin panel. From one machine, contact another.
 
 ```bash
 ping 100.100.0.2
 ```
 
-If your ACL allows SSH, connect:
+If your policy permits SSH, connect.
 
 ```bash
 ssh you@100.100.0.2
 ```
 
-Click a device in the panel to see its page. It shows ready-made commands you
-can copy:
+Each device page in the admin panel also displays connection commands that you
+can copy directly.
 
 ```
 ssh dev@100.100.0.2
 ssh -t dev@100.100.0.2 'tmux new-session -A -s main'
 ```
 
-The second one attaches to a persistent `tmux` session, creating it if it does
-not exist — your work survives the connection dropping.
+The second command attaches to a persistent `tmux` session and creates that
+session if it does not already exist, so that your work survives the connection
+dropping.
 
-## Check the agent's view
+## Inspect the agent's state
 
-On any machine:
+Run the following commands on any client machine to see what the agent believes
+about its own configuration, and whether a tunnel has been established.
 
 ```bash
-sudo tailnet-agent status     # what it knows, no secrets printed
-sudo wg show                  # the tunnel; look for "latest handshake"
+sudo tailnet-agent status     # the configuration in use; secrets are not printed
+sudo wg show                  # tunnel state; look for "latest handshake"
 ```
 
-A recent handshake means the tunnel is live.
+A recent handshake is the only reliable evidence that a tunnel is functioning. A
+peer that is configured but has never completed a handshake is not reachable.
 
 ---
 
-# Part 5 — Optional: the relay
+# Part 5 — The relay (optional)
 
-Skip this unless you need it.
+Complete this part only if a machine on your network cannot accept an incoming
+connection. If every machine can either accept an incoming connection or reach
+one that can, the relay is unnecessary.
 
-**When you need it:** a machine that cannot accept incoming connections. Most
-often this is a home connection where your ISP uses carrier-grade NAT, meaning
-you have no public address to forward a port from.
+## Determine whether you need one
 
-**How to tell:** on the machine at home, run `curl ifconfig.me` and compare the
-result with the WAN address on your router's status page. If they differ, you
-are behind carrier-grade NAT and need the relay.
+**Perform this check on:** the client machine you suspect cannot be reached,
+together with your router's status page.
 
-**If they match,** forward UDP port `41641` to that machine on your router
-instead. That is simpler and faster, since traffic stays direct.
+A machine cannot accept an incoming connection most commonly because its internet
+provider places its customers behind carrier-grade NAT. To determine whether this
+applies, run the following command on the machine in question and compare the
+address it returns with the WAN address shown on your router's status page.
 
-## Setting it up
+```bash
+curl ifconfig.me
+```
 
-On your server:
+If the two addresses are identical, the machine can accept incoming connections.
+Forward UDP port `41641` to it on your router and omit the relay entirely, which
+is both simpler and faster because traffic then remains direct.
+
+If the two addresses differ, your provider is using carrier-grade NAT, there is
+no public address to forward from, and you need the relay.
+
+## Install the relay
+
+**Perform these steps on:** the control plane server, or on any other server with
+a stable public address.
+
+The relay is a single statically linked Go binary. It has no runtime
+dependencies, requiring neither PHP, nor a database, nor any additional system
+packages, and it uses approximately 20 MB of memory while running.
+
+Generate a shared secret and record it, because you must enter it into the admin
+panel in the next step.
 
 ```bash
 cd /var/www/tailnet-control
 
-# Generate a secret and keep it somewhere safe
 openssl rand -base64 32
 ```
+
+Create the service definition, substituting the secret you just generated.
 
 ```bash
 sudo nano /etc/systemd/system/tailnet-relay.service
@@ -737,7 +921,7 @@ sudo nano /etc/systemd/system/tailnet-relay.service
 
 ```ini
 [Unit]
-Description=Tailnet relay
+Description=Hyperlocal relay
 After=network.target
 
 [Service]
@@ -751,79 +935,107 @@ RestartSec=5
 WantedBy=multi-user.target
 ```
 
+Enable the service and open the port it listens on.
+
 ```bash
 sudo systemctl daemon-reload
 sudo systemctl enable --now tailnet-relay
 sudo ufw allow 3478/udp
 ```
 
-Then in the panel:
+Confirm that the relay has started by querying its health endpoint, which should
+return JSON containing `"status":"ok"`.
 
-1. **Administration → System settings**
-   - Relay endpoint: `tailnet.yourdomain.com:3478`
-   - Relay health URL: `http://127.0.0.1:3479`
-   - Relay shared secret: the secret you generated
-2. **Network → Networks → Home → Relay** — turn on *Use a relay when a direct
-   connection fails*.
+```bash
+curl -s http://127.0.0.1:3479/health
+```
 
-Machines never receive that shared secret. Each is issued a token derived from
-its own key, so one machine cannot impersonate another at the relay.
+## Point the control plane at the relay
 
-The agent still tries a direct connection first and only falls back when one
-does not work, re-testing every ten minutes. A relayed connection is slower,
-because traffic takes a detour through your server — but it always connects.
+**Perform these steps in:** the admin panel.
+
+Navigate to **Administration → System settings** and enter the following values.
+
+| Setting | Value |
+|---|---|
+| Relay endpoint | `tailnet.yourdomain.com:3478` |
+| Relay health URL | `http://127.0.0.1:3479` |
+| Relay shared secret | The secret you generated above |
+
+Then navigate to **Network → Networks**, open your network, and enable **Use a
+relay when a direct connection fails**.
+
+Machines are never given the shared secret itself. Each machine is issued a token
+derived from its own public key, which means that a machine can register with the
+relay as itself and as nothing else.
+
+The agent continues to attempt a direct connection first and falls back to the
+relay only when no direct connection can be established, re-testing the direct
+path every ten minutes. A relayed connection is slower than a direct one, because
+traffic takes a detour through your server, but it connects in circumstances
+where a direct connection cannot.
 
 ---
 
 # Troubleshooting
 
-Work down this list.
+Work through the following in order.
 
-### The device stays "pending"
+### A machine remains in the pending state
 
-You have not approved it. **Network → Devices → Approve**.
+The machine has enrolled but has not been approved. Navigate to
+**Network → Devices** in the admin panel and approve it.
 
-### The agent says "waiting for an operator to approve this device"
+### The agent reports "waiting for an operator to approve this device"
 
-Same thing. This is normal and not an error.
+This message indicates the same condition as above, and is not an error.
 
-### No connection, and `wg show` shows no handshake
+### There is no connectivity, and `wg show` reports no handshake
 
-There is no working path between the machines. Either forward UDP `41641` on the
-router at one end, or set up the relay (Part 5).
+There is no usable network path between the two machines. Either forward UDP port
+`41641` to one of them on its router, or install the relay as described in
+Part 5.
 
-### The tunnel is up but connections are refused
+### The tunnel is established but connections are refused
 
-Your ACL does not permit that traffic. Anything not explicitly allowed is
-denied. Check **Policy → ACL rules**, and remember rules are one-directional —
-`laptops → servers` does not also allow `servers → laptops`.
+Your policy does not permit that traffic. Anything that is not explicitly allowed
+is denied. Review **Policy → ACL rules**, and note that rules apply in one
+direction only: a rule permitting `laptops → servers` does not also permit the
+reverse.
 
-To see what is actually installed on a machine:
+To inspect the rules that the agent has actually installed on a machine, run the
+command for its platform.
 
 ```bash
 sudo nft list table inet tailnet     # Linux
 sudo pfctl -a tailnet -sr            # macOS
 ```
 
-### Enrollment fails with "Enrollment token is not valid"
+### Enrolment fails with "Enrollment token is not valid"
 
-The token has expired, been used up, or been revoked. Mint a new one. The same
-message is used for all of these on purpose, so someone guessing tokens learns
-nothing from the response.
+The token has expired, has reached its usage limit, or has been revoked. Create a
+new token in the admin panel. The same message is returned in all three cases
+deliberately, so that an attacker submitting arbitrary tokens learns nothing from
+the response.
 
-### The admin panel shows a blank page or a 500 error
+### The admin panel returns a blank page or a 500 error
+
+Read the application log on the control plane server.
 
 ```bash
 tail -50 /var/www/tailnet-control/storage/logs/laravel.log
 ```
 
-The usual cause is permissions:
+The most common cause is incorrect file permissions, which the following command
+corrects.
 
 ```bash
 sudo chown -R www-data:www-data /var/www/tailnet-control/storage
 ```
 
-### Watching what the agent is doing
+### Inspecting what the agent is doing
+
+Run the command for the platform of the machine you are inspecting.
 
 ```bash
 sudo journalctl -u tailnet-agent -f            # Linux
@@ -835,20 +1047,23 @@ Get-ScheduledTask -TaskName TailnetAgent       # Windows
 
 # Everyday tasks
 
-**Add a machine.** Mint a token, run the enroll command on the new machine,
-approve it.
+**To add a machine,** create an enrollment token in the admin panel, run the
+enrolment command on the new machine, then approve the machine in the admin
+panel.
 
-**Remove a machine.** **Devices → Revoke.** Its credentials stop working
-immediately. Its address stays reserved so it is not handed to something else.
+**To remove a machine,** revoke it under **Devices** in the admin panel. Its
+credentials stop working immediately, and its address remains reserved so that it
+is not reissued to a different machine.
 
-**Change who can talk to whom.** Edit the ACL rules. Agents pick up the change
-within a minute; you do not need to touch the machines.
+**To change which machines may communicate,** edit the ACL rules in the admin
+panel. Agents apply the change at their next poll, so no action is required on
+the machines themselves.
 
-**See what has happened.** **Policy → Audit log** records every sign-in, token
-use, approval and revocation. It cannot be edited or deleted, and secrets are
-stripped before anything is written.
+**To review activity,** consult **Policy → Audit log**, which records every
+sign-in, token use, approval and revocation. The log cannot be edited or deleted,
+and secrets are removed before any entry is written.
 
-**Update the server:**
+**To update the control plane,** run the following on the control plane server.
 
 ```bash
 cd /var/www/tailnet-control
@@ -861,9 +1076,13 @@ sudo systemctl restart tailnet-control-queue tailnet-control-scheduler
 
 ---
 
-# Where to go next
+# Further reading
 
-- [`deployment.md`](deployment.md) — Laravel Cloud and RunCloud instead of a VPS
-- [`install.md`](install.md) — reference detail, platform differences
-- [`home-server.md`](home-server.md) — reaching a home machine and closing off SSH
-- [`api-v1.md`](api-v1.md) — the protocol, if you want to write your own tooling
+- [`deployment.md`](deployment.md) — running the control plane on Laravel Cloud
+  and the relay on RunCloud, instead of on a single server
+- [`install.md`](install.md) — reference detail on the agent and the differences
+  between platforms
+- [`home-server.md`](home-server.md) — reaching a machine at home and closing the
+  SSH port on your router
+- [`api-v1.md`](api-v1.md) — the agent protocol, if you intend to write your own
+  tooling

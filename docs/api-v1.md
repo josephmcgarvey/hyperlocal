@@ -59,8 +59,9 @@ and retried.
 
 ## `POST /enrollments/claim`
 
-Exchange an enrollment token for a device record, addresses and a credential.
-Unauthenticated — the token in the body is the credential.
+This endpoint exchanges an enrollment token for a device record, a set of
+addresses and a credential. It is unauthenticated, because the token in the
+request body is itself the credential.
 
 **Request**
 
@@ -139,8 +140,9 @@ Report liveness and connectivity.
 }
 ```
 
-All fields optional; `reported_at` defaults to now. `endpoints` is capped at 16.
-`type` is one of `local`, `observed`, `stun`, `relay`.
+Every field is optional, and `reported_at` defaults to the current time. The
+`endpoints` array is capped at 16 entries, and each entry's `type` must be one of
+`local`, `observed`, `stun` or `relay`.
 
 The server also records the address it observed the request arriving from, as an
 `observed` endpoint — an agent behind NAT cannot know that address itself.

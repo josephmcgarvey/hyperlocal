@@ -1,70 +1,101 @@
 # Installing the agent
 
-Getting Linux and Windows machines onto the network.
+This document is the platform reference for the agent. It describes what the
+agent does on each operating system, and how to install it using the supplied
+scripts. For a step-by-step walkthrough that assumes no prior knowledge, read
+[`getting-started.md`](getting-started.md) instead.
 
-For the specific case of reaching a home server and closing off SSH, see
-[`home-server.md`](home-server.md). For where to host the control plane and
-relay, see [`deployment.md`](deployment.md).
+For the specific case of reaching a machine at home and closing the SSH port on
+your router, see [`home-server.md`](home-server.md). For guidance on where to
+host the control plane and the relay, see [`deployment.md`](deployment.md).
+
+Each section below names the machine on which its steps are performed. Unless
+stated otherwise, the machine is the client that is joining the network.
 
 ## Platform support
 
+The agent runs on Linux, macOS and Windows. The mechanism it uses to establish
+the tunnel and to enforce policy differs on each platform.
+
 | Platform | Tunnel | Inbound policy | Outbound policy | tmux reporting |
 |---|---|---|---|---|
-| **Linux** | Kernel WireGuard, or `wireguard-go` | nftables | nftables | Yes |
-| **macOS** | `wireguard-go` on a `utun` device | pf anchor | pf anchor | Yes |
-| **Windows** | WireGuard for Windows tunnel service | Windows Firewall | **Not enforced** | n/a |
+| **Linux** | Kernel WireGuard, or `wireguard-go` | nftables | nftables | Supported |
+| **macOS** | `wireguard-go` on a `utun` device | pf anchor | pf anchor | Supported |
+| **Windows** | WireGuard for Windows tunnel service | Windows Firewall | **Not enforced** | Not applicable |
 
-One of those needs explaining.
+One entry in that table requires explanation.
 
 **Windows does not enforce the outbound half of your ACL.** Windows Firewall
-gives an explicit block precedence over an explicit allow, so the "block the
-private range, then permit these flows" shape that nftables expresses directly
-cannot be built — a blanket block would swallow every allow and cut the tunnel
-off entirely. Inbound needs no such trick, because Windows already blocks
-unsolicited inbound by default, so adding allows for the granted flows leaves
-everything else refused.
+always gives an explicit block rule precedence over an explicit allow rule.
+Consequently the rule structure that nftables expresses directly, in which the
+private range is blocked and specific flows are then permitted, cannot be
+constructed on Windows: a blanket block rule would take precedence over every
+allow rule and would disable the tunnel entirely. Inbound policy does not require
+that structure, because Windows already blocks unsolicited inbound traffic by
+default, so adding allow rules for the permitted flows leaves everything else
+refused.
 
-This matters less than it sounds. Outbound narrowing is defence in depth: what a
-peer will accept is decided by that peer's own inbound rules, which it enforces
-itself. A Windows machine talking to a Linux peer is still held to the policy —
-by the Linux end. Two Windows machines talking to each other are constrained
-inbound only.
+The practical effect is smaller than it appears. Outbound restriction is defence
+in depth: what a peer will accept is determined by that peer's own inbound rules,
+which it enforces itself. A Windows machine communicating with a Linux peer is
+therefore still held to your policy, enforced at the Linux end. Only
+communication between two Windows machines is constrained in the inbound
+direction alone.
 
-macOS enforces both directions, because pf is last-match-wins like nftables:
-block the interface, then let the passes below override it.
+macOS enforces both directions, because pf resolves rules on a last-match-wins
+basis in the same way that nftables does. The agent blocks the interface and then
+adds pass rules below that block, which override it.
 
-## Build
+Peer isolation itself is absolute on all three platforms, because it is enforced
+cryptographically rather than by a firewall. A machine that does not appear in
+your peer map holds no key for your machines and cannot establish a tunnel to
+them.
+
+## Build the binaries
+
+**Perform these steps on:** any machine with Go 1.22 or newer installed. This is
+commonly the control plane server.
+
+To build for every supported platform at once, producing the binaries in
+`../dist`:
 
 ```bash
 cd agent
-make release          # every platform, into ../dist
+make release
 ```
 
-Or for the machine you are on:
+To build only for the machine you are currently on, producing
+`../bin/tailnet-agent` and `../bin/tailnet-relay`:
 
 ```bash
-make                  # ../bin/tailnet-agent and ../bin/tailnet-relay
+make
 ```
 
-## Before you start
+## Before you install
 
-Mint an enrollment token in the admin panel under **Enrollment tokens**. Set the
-use count to the number of machines you are installing — the plaintext is shown
-once and cannot be recovered, so copy it then.
+**Perform these steps in:** the admin panel, in a browser.
 
-Give the token the tags your ACL rules reference. Tags come from the token
-rather than from the machine, so a device cannot assign itself into a policy
-group.
+Create an enrollment token under **Enrollment tokens**. Set the use count to the
+number of machines you are installing. The token's plaintext value is displayed
+once, immediately after you save the record, and cannot be recovered afterwards,
+so copy it at that point.
+
+Apply to the token whichever tags your ACL rules reference. Tags are applied by
+the token rather than declared by the machine, which means that a device cannot
+assign itself into a policy group that you did not intend it to join.
 
 ## Linux
 
-Install `wireguard-tools` first:
+**Perform these steps on:** each Linux client machine.
+
+Install the WireGuard userspace tools first.
 
 ```bash
-sudo apt install wireguard-tools      # or dnf / pacman
+sudo apt install wireguard-tools      # or dnf, or pacman
 ```
 
-Then:
+Then run the install script, substituting your control plane URL, your enrollment
+token and the account you connect over SSH as.
 
 ```bash
 sudo ./agent/scripts/install.sh \
@@ -73,13 +104,17 @@ sudo ./agent/scripts/install.sh \
     --ssh-user youruser
 ```
 
-That installs the binary to `/usr/local/bin`, creates `/var/lib/tailnet-agent`
-with owner-only permissions, enrols the device, and starts a systemd service.
+The script installs the binary to `/usr/local/bin`, creates
+`/var/lib/tailnet-agent` with owner-only permissions, enrols the device, and
+starts a systemd service.
 
-Useful options: `--interface` for a tunnel name other than `wg0`, `--binary` to
-point at a specific build, and `PREFIX=` to install somewhere other than
-`/usr/local`. On a machine without systemd the script does everything else and
-tells you the command to run.
+Several options are available. Use `--interface` to give the tunnel a name other
+than `wg0`, `--binary` to point the script at a specific build, and `PREFIX=` to
+install somewhere other than `/usr/local`. On a machine without systemd the
+script performs every other step and then prints the command you should run to
+start the agent yourself.
+
+Confirm that the installation succeeded with the following commands.
 
 ```bash
 systemctl status tailnet-agent
@@ -89,32 +124,37 @@ tailnet-agent status
 
 ## macOS
 
-Install the tools with Homebrew:
+**Perform these steps on:** each macOS client machine.
+
+Install the WireGuard tools with Homebrew.
 
 ```bash
 brew install wireguard-tools wireguard-go
 ```
 
-macOS has no kernel WireGuard, so tunnels are userspace `wireguard-go`
-processes on `utun` devices. The kernel picks the utun number, and the agent
-reads back whichever it was given.
+macOS has no kernel implementation of WireGuard, so tunnels are userspace
+`wireguard-go` processes running on `utun` devices. The kernel assigns the utun
+number, and the agent reads back whichever number it was given.
 
-pf only consults the agent's rules if the main ruleset references its anchor.
-Add these two lines to `/etc/pf.conf`:
+The packet filter consults the agent's rules only if the main ruleset references
+the anchor into which those rules are loaded. Add the following two lines to
+`/etc/pf.conf`.
 
 ```
 anchor "tailnet"
 load anchor "tailnet" from "/etc/pf.anchors/tailnet"
 ```
 
-Then enable pf:
+Then reload the configuration and enable the packet filter.
 
 ```bash
 sudo pfctl -f /etc/pf.conf -e
 ```
 
-The install script warns if this is missing rather than silently leaving the
-machine unenforced.
+The install script checks for these lines and warns you if they are absent,
+rather than silently leaving the machine unenforced.
+
+Now run the install script.
 
 ```bash
 sudo ./agent/scripts/install.sh \
@@ -123,8 +163,10 @@ sudo ./agent/scripts/install.sh \
     --ssh-user youruser
 ```
 
-That installs a launchd daemon running as root, which is needed to create a
-utun and load pf rules.
+The script installs a launchd daemon that runs as `root`, which is required in
+order to create a utun device and to load packet filter rules.
+
+Confirm that the installation succeeded with the following commands.
 
 ```bash
 sudo launchctl list | grep tailnet
@@ -134,15 +176,20 @@ wg show
 
 ## Windows
 
+**Perform these steps on:** each Windows client machine, in an elevated
+PowerShell prompt.
+
 Install [WireGuard for Windows](https://www.wireguard.com/install/) first. It
-provides the signed kernel driver plus `wireguard.exe` and `wg.exe`, which the
-agent drives. Make sure `C:\Program Files\WireGuard` is on `PATH`.
+provides the signed kernel driver together with `wireguard.exe` and `wg.exe`,
+both of which the agent invokes. Ensure that `C:\Program Files\WireGuard` is
+present on the system `PATH`.
 
-The agent is a command-line tool rather than a graphical installer, so it is
-run from a shell. Double-clicking the `.exe` opens a console, prints its usage
-and closes again — expected, not a fault.
+The agent is a command-line program rather than a graphical installer, so it must
+be run from a shell. Double-clicking the executable opens a console window,
+prints usage information and closes again. This is the expected behaviour and
+does not indicate a fault.
 
-From an **elevated** PowerShell prompt:
+From an **elevated** PowerShell prompt, run the install script.
 
 ```powershell
 .\agent\scripts\install.ps1 `
@@ -151,9 +198,11 @@ From an **elevated** PowerShell prompt:
     -SshUser youruser
 ```
 
-That installs to `C:\Program Files\Tailnet Agent`, locks
-`C:\ProgramData\tailnet-agent` down to SYSTEM and Administrators, enrols, and
-registers a startup task running as SYSTEM.
+The script installs the agent to `C:\Program Files\Tailnet Agent`, restricts
+`C:\ProgramData\tailnet-agent` to the SYSTEM account and Administrators, enrols
+the device, and registers a startup task that runs as SYSTEM.
+
+Confirm that the installation succeeded with the following commands.
 
 ```powershell
 Get-ScheduledTask -TaskName TailnetAgent
@@ -161,57 +210,77 @@ wg show
 & 'C:\Program Files\Tailnet Agent\tailnet-agent.exe' status
 ```
 
-**Why a scheduled task rather than a service.** A Windows service must implement
-the Service Control Manager protocol, which would mean pulling in
-`golang.org/x/sys` and a Windows-only code path. A startup task running as
-SYSTEM gets the same result — privileged, automatic, restarted on failure —
-without the dependency. If you would rather have a real service, `sc.exe` plus a
-wrapper like NSSM works, or the SCM protocol can be added.
+### Why a scheduled task rather than a Windows service
+
+A Windows service must implement the Service Control Manager protocol, which
+would require adding a dependency on `golang.org/x/sys` and maintaining a
+Windows-only code path. A startup task running as SYSTEM produces the same
+outcome — the agent is privileged, starts automatically, and is restarted on
+failure — without that dependency. If you would prefer a genuine service, you can
+register one using `sc.exe` together with a wrapper such as NSSM, or the Service
+Control Manager protocol can be implemented in the agent.
 
 ## Approving devices
 
-New devices land in **pending** and receive no configuration until approved. The
-Devices list shows a badge with the count waiting.
+**Perform this step in:** the admin panel.
 
-Approve them, then the agents pick up their peer maps within a poll.
+A newly enrolled device is placed in the **pending** state and receives no
+configuration until it is approved. The Devices list displays a badge showing how
+many devices are waiting.
 
-## Checking it worked
+Approve each device you recognise. The corresponding agents collect their peer
+maps at their next poll.
 
-On any device:
+## Checking that it worked
+
+**Perform these steps on:** any two client machines.
+
+First, ask the agent what it believes its own configuration to be.
 
 ```
 tailnet-agent status
 ```
 
-Then from one machine to another, using the private addresses shown in the panel:
+Then, from one machine, contact another using the private addresses shown in the
+admin panel.
 
 ```bash
 ping 100.100.0.3
 ssh you@100.100.0.3
 ```
 
-If nothing connects, work down this list:
+If nothing connects, work down the following list.
 
-| Check | Command |
+| Check | How to check it |
 |---|---|
-| Is the device approved? | The panel, or the agent log saying it is waiting |
+| Is the device approved? | The admin panel, or the agent log reporting that it is waiting |
 | Is there a tunnel? | `wg show` — look for a recent handshake |
-| Does policy permit it? | The ACL rules; traffic matching no rule is denied |
-| Is the firewall the problem? | Linux: `nft list table inet tailnet`; macOS: `pfctl -a tailnet -sr` |
-| Is it relayed? | Agent log: "relaying peers with no direct path" |
+| Does policy permit the traffic? | The ACL rules; traffic matching no rule is denied |
+| Is the local firewall the problem? | Linux: `nft list table inet tailnet`; macOS: `pfctl -a tailnet -sr` |
+| Is the connection being relayed? | The agent log, which reports "relaying peers with no direct path" |
 
-A peer with no handshake and no relay means no reachable path — either forward a
-UDP port at one end, or enable the relay.
+A peer that has produced no handshake and is not being relayed has no reachable
+path. Either forward a UDP port at one end, or enable the relay.
 
-## Upgrading
+## Upgrading the agent
 
-Re-run the install script without `--token`. The device keeps its identity,
-address and keys; only the binary and service definition are replaced.
+**Perform this step on:** each client machine.
+
+Run the install script again, omitting `--token`. The device retains its
+identity, its address and its keys; only the binary and the service definition
+are replaced.
 
 ## Removing a device
 
-Revoke it in the panel — that destroys its credentials immediately and keeps its
-address reserved so it is not handed to something else. Then on the machine:
+**Perform the first step in:** the admin panel. **Perform the second on:** the
+machine being removed.
+
+Revoke the device in the admin panel. Revocation destroys its credentials
+immediately and keeps its address reserved, so that the address is not reissued
+to a different machine.
+
+Then stop and remove the agent on the machine itself, using the command for its
+platform.
 
 ```bash
 sudo systemctl disable --now tailnet-agent                              # Linux

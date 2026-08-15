@@ -1,11 +1,14 @@
 # Hyperlocal
 
-A self-hosted control plane for private device networking — register development
-machines, control their membership of a private network, and reach them over SSH
-and persistent `tmux` sessions.
+Hyperlocal is a self-hosted control plane for private device networking. It
+allows you to register development machines, control their membership of a
+private network, and reach them over SSH and persistent `tmux` sessions.
 
-See [`BUILD_PLAN.md`](BUILD_PLAN.md) for the product brief and delivery phases,
-and [`docs/api-v1.md`](docs/api-v1.md) for the agent protocol.
+If you are installing this for the first time, read
+[`docs/getting-started.md`](docs/getting-started.md), which is a step-by-step
+walkthrough written for a reader with no prior knowledge of private networking.
+[`BUILD_PLAN.md`](BUILD_PLAN.md) documents the product brief and the delivery
+phases, and [`docs/api-v1.md`](docs/api-v1.md) documents the agent protocol.
 
 ## Architecture
 
@@ -48,9 +51,11 @@ the outbound half of ACL policy not enforced — see the install guide for why.
 
 ## Requirements
 
-PHP 8.5 with `pdo_pgsql`, PostgreSQL 16, Node.js 24, Composer.
+The control plane requires PHP 8.5 with `pdo_pgsql`, PostgreSQL 16, Node.js 24
+and Composer.
 
-For the agent: Go 1.24+ to build, plus `wireguard-tools` on Linux,
+Building the agent requires Go 1.22 or newer, as declared in `agent/go.mod`.
+Running the agent additionally requires `wireguard-tools` on Linux,
 `wireguard-tools` and `wireguard-go` on macOS, or
 [WireGuard for Windows](https://www.wireguard.com/install/) on Windows.
 
@@ -109,9 +114,10 @@ composer test          # or: php artisan test
 npm run build
 ```
 
-Three suites: `Unit` (pure logic), `Feature` (transaction-wrapped), and
-`Integration` — which commits its data so forked processes can contend for the
-same address pool, verifying the allocator under real concurrency.
+There are three suites. `Unit` covers pure logic, `Feature` runs inside a
+transaction, and `Integration` commits its data so that forked processes can
+contend for the same address pool, which verifies the allocator under real
+concurrency.
 
 The agent has its own suite:
 

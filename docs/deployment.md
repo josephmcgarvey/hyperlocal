@@ -1,72 +1,90 @@
 # Deployment options
 
-Two ways to run this. Pick one, then follow the relevant section.
+There are two supported ways to run this system. Choose one, then follow the
+relevant section of this document.
 
-| | Single VPS | Laravel Cloud + RunCloud |
+| Responsibility | Single VPS | Laravel Cloud + RunCloud |
 |---|---|---|
 | Control plane | You install and maintain it | Managed: no nginx, no certbot, no systemd |
-| PostgreSQL | You install and back it up | Managed serverless Postgres |
-| Relay | Same box | A RunCloud server, only if you need one |
-| Agent binaries | Built on the server | GitHub Releases |
-| Server management | All of it | Only the relay host |
+| PostgreSQL | You install, tune and back it up | Managed serverless Postgres |
+| Relay | Runs on the same server | Runs on a RunCloud server, and only if you need one |
+| Agent binaries | Built on the server | Built by CI and published to GitHub Releases |
+| Server administration | All of it | Only the relay host |
 
-**Single VPS** is covered step by step in [`getting-started.md`](getting-started.md) Part 1.
-Everything below covers the split.
+The **single VPS** arrangement is documented step by step in
+[`getting-started.md`](getting-started.md), Part 1. Everything below this line
+describes the split arrangement.
+
+Each step names the machine or interface on which it is performed.
 
 ---
 
-## Why split it at all
+## Why the two components are hosted separately
 
-The system is two programs with incompatible hosting needs.
+The system comprises two programs whose hosting requirements are incompatible.
 
-The **control plane** is an ordinary Laravel app. It wants managed PHP, managed
-Postgres, TLS and a scheduler — precisely what a PaaS is good at.
+The **control plane** is an ordinary Laravel application. It requires managed
+PHP, managed PostgreSQL, TLS termination and a scheduler, all of which a
+platform-as-a-service provides directly.
 
-The **relay** is a Go binary that listens on a raw UDP port. No PHP platform
-will host that: managed platforms terminate HTTP at a load balancer and have no
-way to expose arbitrary UDP. It needs a machine with a public address.
+The **relay** is a Go binary that listens on a raw UDP port. No PHP platform will
+host it, because managed platforms terminate HTTP traffic at a load balancer and
+provide no mechanism for exposing arbitrary UDP ports. The relay therefore
+requires a machine with a public address.
 
-So the control plane goes somewhere managed, and the relay goes on a small
-server you already have.
+For that reason the control plane is hosted on a managed platform and the relay
+is hosted on a small server that you administer yourself.
 
-**You may not need the relay at all.** It only matters when a machine cannot
-accept an incoming connection, usually because the ISP uses carrier-grade NAT.
-Test before building it: on the machine in question run `curl ifconfig.me` and
-compare with the WAN address on the router's status page. If they match, forward
-UDP `41641` instead and skip the relay entirely.
+**You may not need the relay at all.** It is required only when a machine cannot
+accept an incoming connection, which is most commonly caused by an internet
+provider that places its customers behind carrier-grade NAT. Test for this before
+building anything: run `curl ifconfig.me` on the machine in question and compare
+the address it returns with the WAN address shown on your router's status page.
+If the two addresses are identical, forward UDP port `41641` to that machine
+instead and omit the relay entirely.
 
 ---
 
 # Part A — Control plane on Laravel Cloud
 
+**Perform every step in this part in:** the Laravel Cloud dashboard, except where
+a Cloud shell is named explicitly.
+
 ## 1. Create the application
 
-In Laravel Cloud, create an organization and an application, and connect it to
-the `tailnet-control` repository. Cloud detects the Laravel app automatically.
+Create an organization and an application in Laravel Cloud, then connect the
+application to the `tailnet-control` repository. Cloud detects the Laravel
+application automatically.
 
-Set the PHP version to **8.5** in the environment's settings. The app's
-`composer.json` requires `^8.5`, which is the newest version Cloud supports — if
-the environment defaults to anything lower the build fails at `composer install`.
+Set the PHP version to **8.5** in the environment's settings. The application's
+`composer.json` requires `^8.5`, which is the newest version Cloud supports. If
+the environment defaults to any earlier version, the build fails during
+`composer install`.
 
-## 2. Add a Postgres database
+## 2. Add a PostgreSQL database
 
-On the environment's infrastructure canvas, **Add database → Laravel Serverless
-Postgres**. Any size will do; this app's tables are tiny.
+On the environment's infrastructure canvas, select **Add database → Laravel
+Serverless Postgres**. Any instance size is sufficient, because this
+application's tables are small.
 
-Cloud injects `DB_HOST`, `DB_USERNAME`, `DB_PASSWORD` and `DB_DATABASE`
-automatically once the database is attached.
+Once the database is attached, Cloud injects the `DB_HOST`, `DB_USERNAME`,
+`DB_PASSWORD` and `DB_DATABASE` variables automatically. You do not need to set
+them yourself.
 
-> **Use the direct endpoint, not the `-pooler` one.** The address allocator
-> takes `SELECT … FOR UPDATE` row locks. Those are transaction-scoped so they
-> are safe through PgBouncer, but you have no need for 10,000 connections and
-> the direct endpoint keeps pooling behaviour out of the picture entirely.
+> **Connect to the direct endpoint rather than the `-pooler` one.** The address
+> allocator acquires `SELECT … FOR UPDATE` row locks. Those locks are
+> transaction-scoped and are therefore safe through PgBouncer, but this
+> application has no need for a large connection count, and using the direct
+> endpoint removes pooling behaviour from consideration entirely.
 
-Postgres is not optional. The schema uses native `inet`, `cidr` and `jsonb`
-columns with `family()` check constraints. It will not run on MySQL.
+PostgreSQL is a requirement rather than a preference. The schema uses native
+`inet`, `cidr` and `jsonb` columns with `family()` check constraints, and will
+not run on MySQL.
 
 ## 3. Set the environment variables
 
-In **General Settings → Environment Variables**:
+Under **General Settings → Environment Variables**, add the following. Leave the
+database variables as Cloud has set them.
 
 ```ini
 APP_NAME="Hyperlocal"
@@ -83,15 +101,20 @@ CACHE_STORE=database
 SESSION_SECURE_COOKIE=true
 ```
 
-`APP_KEY` is generated by Cloud on first deploy. The `DB_*` values are injected.
+`APP_KEY` is generated by Cloud during the first deployment, and the `DB_*`
+values are injected, so neither needs to be set manually.
 
-> **`APP_DEBUG=false` matters more here than anywhere.** The agent API is
-> public by necessity — devices must reach it to enrol. With debug on, any
-> malformed request returns a stack trace showing your paths and configuration.
+> **Setting `APP_DEBUG` to `false` matters more here than anywhere else.** The
+> agent API is necessarily reachable from the public internet, because devices
+> must contact it in order to enrol. If debug mode is enabled, any malformed
+> request to that API returns a stack trace disclosing your file paths and
+> configuration to whoever sent it.
 
-## 4. Set the deploy commands
+## 4. Set the deployment commands
 
-In the environment's **Deployment** settings:
+Under the environment's **Deployment** settings, set the following commands. They
+install dependencies, compile the interface assets, apply any pending migrations,
+and cache the application's configuration and routes.
 
 ```bash
 composer install --no-dev --optimize-autoloader
@@ -103,137 +126,156 @@ php artisan route:cache
 php artisan filament:optimize
 ```
 
-`--force` runs migrations without an interactive confirmation, which there is
-nobody to give.
+The `--force` option instructs the migration command to run without requesting
+interactive confirmation, which cannot be given during an automated deployment.
 
-## 5. Turn on the scheduler and a queue worker
+## 5. Enable the scheduler and a queue worker
 
-Both are managed features in Cloud. Enable the **scheduler**, and add a
-**managed queue** for the default connection.
+Both are managed features in Cloud. Enable the **scheduler**, and add a **managed
+queue** for the default connection.
 
-The scheduler is not optional. It runs `tailnet:expire-device-keys`, which is
-what makes key expiry actually remove a device from peer maps rather than merely
-displaying a date. It also prunes idempotency keys, whose stored responses
+The scheduler is required rather than optional. It runs
+`tailnet:expire-device-keys`, which is the mechanism by which key expiry actually
+removes a device from the compiled peer maps rather than merely displaying a
+date. The scheduler also prunes stored idempotency keys, whose recorded responses
 contain issued credentials.
 
 Cloud keeps scheduled tasks running while the environment sleeps.
 
 ## 6. Add your domain
 
-Add the domain in Cloud and point the DNS record it gives you. TLS is automatic.
+Add the domain in Cloud, then create the DNS record that Cloud specifies. The TLS
+certificate is issued and renewed automatically.
 
-Agents send credentials to this host on every heartbeat, so it must be HTTPS.
+Agents transmit their credentials to this host on every heartbeat, so it must use
+HTTPS.
 
-## 7. Create your account
+## 7. Create your administrator account
 
-`make:filament-user` prompts for input, which there is nobody to give in a Cloud
-shell. It does accept flags, but it knows nothing about roles, so it would leave
-you an operator and need a second command to promote.
+**Perform this step in:** a Cloud shell for the environment, or through the Cloud
+CLI.
 
-One command does both. Open a Cloud shell for the environment, or use the Cloud
-CLI, and run:
+The `make:filament-user` command prompts for input, which nobody can supply in a
+Cloud shell. It does accept flags, but it knows nothing about roles, so it would
+create an operator account and require a second command to promote it.
+
+A single command does both. Replace the three values with your own name, email
+address and a strong password.
 
 ```bash
 ADMIN_NAME='Your Name' ADMIN_EMAIL='you@example.com' ADMIN_PASSWORD='a-strong-password' \
   php artisan tinker --execute="App\Models\User::updateOrCreate(['email'=>env('ADMIN_EMAIL')],['name'=>env('ADMIN_NAME'),'password'=>env('ADMIN_PASSWORD'),'role'=>'admin']);"
 ```
 
-The password is passed through the environment rather than written into the
-command, so it stays out of shell history and out of the process list.
+The password is supplied through the environment rather than written into the
+command itself, which keeps it out of your shell history and out of the process
+list.
 
-`env()` still resolves here even though the deploy commands run `config:cache`.
-Laravel stops loading `.env` once config is cached, but a variable exported into
-the actual process environment is still found — which is how these are being
-supplied.
+The `env()` helper still resolves these values even though the deployment
+commands run `config:cache`. Laravel stops reading the `.env` file once
+configuration is cached, but a variable exported into the actual process
+environment is still found, which is how these values are being supplied.
 
-You do not need to hash the password. The `User` model casts `password` to
-`hashed`, so assigning the plaintext hashes it.
+You do not need to hash the password beforehand. The `User` model casts
+`password` to `hashed`, so assigning the plaintext value hashes it on save.
 
-Re-running is safe: `updateOrCreate` matches on the email address, so a second
-run resets the password rather than failing on the unique constraint. That is
-the way back in if you lock yourself out.
+Running the command again is safe and is the intended recovery procedure. Because
+`updateOrCreate` matches on the email address, a second run updates the existing
+account and resets its password rather than failing on the unique constraint.
+This is how you regain access if you lock yourself out.
 
-> **Do not put this in your deploy commands.** It would run on every deploy and
-> reset the password each time. Run it once after the first deploy, then remove
-> the environment variables.
+> **Do not add this command to your deployment commands.** It would execute on
+> every deployment and reset the password each time. Run it once after the first
+> successful deployment, then remove the environment variables.
 
-Then sign in at `https://tailnet.yourdomain.com/admin`.
+You can now sign in at `https://tailnet.yourdomain.com/admin`.
 
 ## A note on scale-to-zero
 
-Cloud's Flex compute sleeps when idle and wakes in under half a second. That is
-excellent for most apps and close to useless here: agents heartbeat every 60
-seconds, so with a single device enrolled the environment never goes idle.
+Cloud's Flex compute sleeps when idle and wakes in under half a second. That
+behaviour suits most applications well, but it is of little benefit here: agents
+heartbeat every 60 seconds, so with even a single device enrolled the environment
+never becomes idle.
 
-Budget for always-on compute. If you would rather it sleep, raise the agent's
-`--interval` to five minutes — policy changes then take up to five minutes to
-reach devices, which for a handful of machines is usually fine.
+Budget for always-on compute. If you would prefer the environment to sleep, raise
+the agent's `--interval` to five minutes. Policy changes then take up to five
+minutes to reach devices, which is usually acceptable for a small number of
+machines.
 
 ---
 
 # Part B — Relay on RunCloud
 
-Only if you decided in the overview that you need one.
+Complete this part only if you determined in the overview above that you need a
+relay.
 
 ## Choosing the host
 
 The relay must have a **stable public address that is not behind the NAT you are
-trying to escape.** A server at your own office is the wrong choice — that is
-the network causing the problem.
+attempting to work around.** A server located in your own office is therefore the
+wrong choice, because that is the network causing the problem.
 
-Otherwise the relay is undemanding: a single static binary with no dependencies.
-No PHP, no database, no packages to install, and about 20 MB of memory. It has
-no opinion about what else the server runs, and cannot conflict with a site's
-PHP version or extensions.
+The relay places few other demands on its host. It is a single statically linked
+Go binary with no runtime dependencies: it requires neither PHP, nor a database,
+nor any additional system packages, and it uses approximately 20 MB of memory
+while running. Because it links no shared libraries and reads no shared
+configuration, it cannot conflict with a site's PHP version or extensions, or
+with anything else the server already runs.
 
-### This deployment: "Client Shared Host"
+### The host used for this deployment
 
 | | |
 |---|---|
 | RunCloud server | Client Shared Host (`45.79.177.69`) |
-| OS | Ubuntu 24.04 |
+| Operating system | Ubuntu 24.04 |
 | Hardware | 1 vCPU, 2 GB RAM |
 
-Ubuntu 24.04 gives this the longest support runway of the fleet, which suits
-something meant to sit untouched for years.
+Ubuntu 24.04 gives this host the longest support runway of the fleet, which suits
+a service intended to run untouched for years.
 
-> **This box has one core, and it is busy.** Load average sits around 1.1, which
-> on a single core means fully committed before the relay is added.
+> **This server has one processor core, and that core is already busy.** Its load
+> average sits at approximately 1.1, which on a single core means it is fully
+> committed before the relay is added.
 >
-> That is fine for what the relay normally does. Idle sessions and SSH are a
-> trickle of small packets, costing a rounding error of CPU. But every relayed
-> byte is copied through userspace, so a sustained transfer is not free: roughly
-> 9,000 packets per second at 100 Mbit/s, each needing a read, a lookup and a
-> write. On a saturated single core that competes with the client sites sharing
-> the box.
+> That is acceptable for the work the relay ordinarily performs. Idle sessions
+> and interactive SSH traffic consist of a small number of small packets and
+> consume a negligible amount of processor time. Sustained bulk transfers do not:
+> every relayed byte is copied through userspace, so a transfer at 100 Mbit/s
+> produces approximately 9,000 packets per second, each requiring a read, a
+> session lookup and a write. On a saturated single core, that work competes with
+> the client sites sharing the server.
 >
 > If you expect to move large files between two machines that cannot connect
-> directly, put the relay somewhere with headroom instead. For reaching a
-> terminal, this is comfortably adequate.
+> directly, host the relay on a server with spare capacity instead. For reaching
+> a terminal, this server is comfortably adequate.
 
-One more thing worth checking before you expose a new service: this server has
-been up for about 500 days and has security updates pending, so it is running an
-unpatched kernel. Worth a reboot window regardless of this project.
+One further check is worth making before exposing a new service on this host. The
+server has been running for approximately 500 days and has security updates
+pending, which means it is running an unpatched kernel. It warrants a reboot
+window regardless of this project.
 
 ## 1. Install the binary
 
-SSH to the server:
+**Perform these steps on:** the relay server, over SSH.
+
+Create a directory for the relay and download the binary into it. Replace
+`v0.1.1` with the release you intend to run.
 
 ```bash
 sudo mkdir -p /opt/tailnet-relay
 cd /opt/tailnet-relay
 
-# Replace v0.1.0 with the release you want
 sudo curl -fsSL -o tailnet-relay \
-  https://github.com/josephmcgarvey/tailnet-control/releases/download/v0.1.0/tailnet-relay-linux-amd64
+  https://github.com/josephmcgarvey/tailnet-control/releases/download/v0.1.1/tailnet-relay-linux-amd64
 
 sudo chmod +x tailnet-relay
 ```
 
-If the repository is private, download it with `gh` instead:
+Because this repository is private, an unauthenticated download will fail. Use
+the GitHub CLI instead.
 
 ```bash
-sudo gh release download v0.1.0 \
+sudo gh release download v0.1.1 \
   --repo josephmcgarvey/tailnet-control \
   --pattern 'tailnet-relay-linux-amd64' \
   --output /opt/tailnet-relay/tailnet-relay
@@ -241,19 +283,25 @@ sudo gh release download v0.1.0 \
 
 ## 2. Store the shared secret
 
+**Perform these steps on:** the relay server, over SSH.
+
+Generate a random secret, store it in a file readable only by its owner, and
+display it, because you must enter it into the admin panel in step 6.
+
 ```bash
 openssl rand -base64 32 | sudo tee /opt/tailnet-relay/secret > /dev/null
 sudo chmod 600 /opt/tailnet-relay/secret
-sudo cat /opt/tailnet-relay/secret     # copy this, you need it in the panel
+sudo cat /opt/tailnet-relay/secret     # copy this value
 ```
 
-Then a launcher that reads it:
+Then create a launcher script that reads the secret from that file and starts the
+relay.
 
 ```bash
 sudo tee /opt/tailnet-relay/run.sh > /dev/null <<'EOF'
 #!/usr/bin/env bash
-# Reads the secret from a file rather than taking it as an argument, so it
-# never appears in `ps` output for every user on the machine to read.
+# The secret is read from a file rather than taken as an argument, so that it
+# never appears in `ps` output, which every user on the machine can read.
 set -euo pipefail
 export TAILNET_RELAY_SECRET="$(cat /opt/tailnet-relay/secret)"
 exec /opt/tailnet-relay/tailnet-relay --listen 0.0.0.0:3478 --health 127.0.0.1:3479
@@ -262,9 +310,15 @@ EOF
 sudo chmod 755 /opt/tailnet-relay/run.sh
 ```
 
-## 3. Run it as a Supervisor job
+The relay listens for tunnel traffic on UDP port 3478 and exposes an HTTP health
+endpoint on the loopback interface only.
 
-In the RunCloud panel: **your server → Supervisor → Add Supervisor Job**.
+## 3. Run the relay as a Supervisor job
+
+**Perform this step in:** the RunCloud panel.
+
+Navigate to **your server → Supervisor → Add Supervisor Job** and enter the
+following values.
 
 | Field | Value |
 |---|---|
@@ -274,25 +328,29 @@ In the RunCloud panel: **your server → Supervisor → Add Supervisor Job**.
 | Auto restart | On |
 | Number of processes | `1` |
 
-> **Use the absolute path.** Supervisor jobs run with a minimal environment, not
-> an interactive shell — a relative path or a command that relies on inherited
-> environment variables silently does nothing. That is why the secret is read
-> from a file inside the launcher rather than expected in the environment.
+> **Specify the command using its absolute path.** Supervisor jobs run with a
+> minimal environment rather than an interactive shell, so a relative path, or a
+> command that relies on variables inherited from a login shell, fails silently.
+> This is also the reason the launcher script reads the secret from a file rather
+> than expecting it to be present in the environment.
 
-`root` is needed to bind port 3478, which is below 1024. If you would rather not
-run it as root, use a port above 1024 and set the relay endpoint accordingly.
+The job runs as `root` because binding port 3478 requires privilege, that port
+being below 1024. If you would prefer not to run the relay as `root`, use a port
+above 1024 and set the relay endpoint in the admin panel accordingly.
 
-Check it started:
+Confirm that the relay has started by querying its health endpoint from the relay
+server. The response is JSON containing `"status":"ok"` together with a set of
+counters, all of which are zero on a newly started relay.
 
 ```bash
 curl -s http://127.0.0.1:3479/health
 ```
 
-You should get JSON with `"status":"ok"`.
-
 ## 4. Open the firewall
 
-In the RunCloud panel: **your server → Firewall → Add Rule**.
+**Perform this step in:** the RunCloud panel.
+
+Navigate to **your server → Firewall → Add Rule** and enter the following values.
 
 | Field | Value |
 |---|---|
@@ -301,30 +359,37 @@ In the RunCloud panel: **your server → Firewall → Add Rule**.
 | Port | `3478` |
 | Source | Any |
 
-> **RunCloud stages firewall rules and deploys them separately.** Creating the
-> rule changes nothing on the running server. Click **Deploy Firewall**
-> afterwards, or the relay stays unreachable while appearing configured.
+> **RunCloud stages firewall rules and deploys them as a separate action.**
+> Creating the rule changes nothing on the running server. You must then select
+> **Deploy Firewall**, or the relay remains unreachable while appearing to be
+> correctly configured.
 >
-> Before deploying, check the ruleset still permits SSH from an address you
-> actually have — deploying is the operation that can lock you out. Keep your
-> current SSH session open until a second, new connection has been tested.
+> Before deploying, confirm that the resulting ruleset still permits SSH from an
+> address you can actually reach the server from. Deploying the firewall is the
+> operation that can lock you out. Keep your current SSH session open until you
+> have successfully opened a second, independent connection.
 
 ## 5. Expose the health endpoint
 
-Laravel Cloud polls the relay's health endpoint to show status in the panel. The
-relay binds it to `127.0.0.1` deliberately, so it needs a front door.
+**Perform these steps in:** your DNS provider's control panel, and then in the
+RunCloud panel.
 
-Point a DNS A record — say `relay.mcgstrategic.com` — at `45.79.177.69`. Then
-create a RunCloud web app for that hostname, issue a Let's Encrypt certificate
-for it, and add this under the web app's **Nginx Config → Custom Nginx Config**
-(location-level):
+Laravel Cloud polls the relay's health endpoint in order to display its status in
+the admin panel. Because the relay binds that endpoint to `127.0.0.1`
+deliberately, it must be published through the server's web server.
+
+Point a DNS A record — `relay.mcgstrategic.com`, for this deployment — at
+`45.79.177.69`. Then create a RunCloud web app for that hostname, issue a Let's
+Encrypt certificate for it, and add the following configuration under the web
+app's **Nginx Config → Custom Nginx Config**, at the location level.
 
 ```nginx
 location /health {
     proxy_pass http://127.0.0.1:3479/health;
     proxy_set_header Host $host;
 
-    # Statistics only, no control surface — but no reason to publish them.
+    # These endpoints expose statistics only and offer no control surface,
+    # but there is no reason to publish them.
     allow 203.0.113.0/24;   # replace with Laravel Cloud's outbound IPs
     deny all;
 }
@@ -338,85 +403,98 @@ location /sessions {
 }
 ```
 
-Laravel Cloud publishes the outbound addresses it makes requests from; take the
-current list from the Cloud documentation and put those in the `allow` lines. If
-you would rather not maintain an allowlist, drop the `allow`/`deny` pair — the
-endpoints expose counters and public keys, not secrets — but an allowlist costs
-nothing.
+Laravel Cloud publishes the outbound addresses from which it makes requests. Take
+the current list from the Cloud documentation and enter those addresses in the
+`allow` lines. If you would prefer not to maintain an allowlist, you may remove
+the `allow` and `deny` pair, since these endpoints expose counters and public
+keys rather than secrets, but maintaining the allowlist costs very little.
 
-**Nginx is not in the UDP path.** It only fronts the HTTP health endpoint. The
-relay's actual traffic goes straight to UDP 3478 on the server's public address,
-which is both simpler and faster than proxying it.
+**Nginx is not in the UDP path.** It fronts only the HTTP health endpoint. The
+relay's tunnel traffic is sent directly to UDP port 3478 on the server's public
+address, which is both simpler to configure and faster in operation than
+proxying it.
 
-## 6. Point the control plane at it
+## 6. Point the control plane at the relay
 
-In the Laravel Cloud app, **Administration → System settings**:
+**Perform these steps in:** the admin panel, running on Laravel Cloud.
+
+Navigate to **Administration → System settings** and enter the following values.
 
 | Setting | Value |
 |---|---|
 | Relay endpoint | `relay.mcgstrategic.com:3478` |
 | Relay health URL | `https://relay.mcgstrategic.com` |
-| Relay shared secret | the secret from step 2 |
+| Relay shared secret | The secret generated in step 2 |
 
-Then **Network → Networks → your network → Relay** and turn on *Use a relay when
-a direct connection fails*.
+Then navigate to **Network → Networks**, open your network, and enable **Use a
+relay when a direct connection fails**.
 
-Devices never receive that shared secret. Each is issued a token derived from
-its own public key, so a device can register as itself and nothing else.
+Devices are never given the shared secret itself. Each device is issued a token
+derived from its own public key, which means that a device can register with the
+relay as itself and as nothing else.
 
-The dashboard now shows relay status, session count and traffic relayed.
+The dashboard now displays the relay's status, its session count and the volume
+of traffic it has relayed.
 
 ---
 
 # Part C — Agent binaries
 
-Laravel Cloud has no Go toolchain and no persistent filesystem, so binaries are
-built by CI instead.
+Laravel Cloud provides no Go toolchain and no persistent filesystem, so the agent
+binaries are built by CI rather than on the control plane.
 
-Tag a release:
+**Perform this step on:** your workstation.
+
+Tag a release and push the tag.
 
 ```bash
-git tag v0.1.0
-git push origin v0.1.0
+git tag v0.1.1
+git push origin v0.1.1
 ```
 
-`.github/workflows/release.yml` runs the test suite, builds all six platforms,
-and publishes them to GitHub Releases with checksums.
+The workflow in `.github/workflows/release.yml` runs the test suite, builds the
+binaries for all six platform and architecture combinations, and publishes them
+to GitHub Releases together with their checksums.
 
-On each machine, download the right one:
+**Perform the following on:** each client machine.
+
+Download the binary that matches the machine's platform.
 
 ```bash
 # Linux
 curl -fsSL -o tailnet-agent \
-  https://github.com/josephmcgarvey/tailnet-control/releases/download/v0.1.0/tailnet-agent-linux-amd64
+  https://github.com/josephmcgarvey/tailnet-control/releases/download/v0.1.1/tailnet-agent-linux-amd64
 chmod +x tailnet-agent
 ```
 
 ```powershell
 # Windows
 Invoke-WebRequest -OutFile tailnet-agent.exe `
-  https://github.com/josephmcgarvey/tailnet-control/releases/download/v0.1.0/tailnet-agent-windows-amd64.exe
+  https://github.com/josephmcgarvey/tailnet-control/releases/download/v0.1.1/tailnet-agent-windows-amd64.exe
 ```
 
-For a private repository, use `gh release download` instead, or make just the
-release assets public.
+Because this repository is private, use `gh release download` instead of an
+unauthenticated request, or publish the release assets alone.
 
-From there, follow [`getting-started.md`](getting-started.md) Part 3 as written —
-only the source of the binary changes.
+From that point, follow [`getting-started.md`](getting-started.md) Part 3 exactly
+as written. Only the source of the binary differs.
 
 ---
 
-# Verifying the whole thing
+# Verifying the whole system
 
-1. The panel loads over HTTPS and you can sign in.
-2. **Devices** shows machines as they enrol.
-3. If you set up the relay, the dashboard shows it as **Available**.
+Work through the following checks in order.
+
+1. The admin panel loads over HTTPS and you can sign in.
+2. **Devices** lists machines as they enrol.
+3. If you configured a relay, the dashboard reports it as **Available**.
 4. Two machines can reach each other on their private addresses.
-5. On a machine, `sudo wg show` reports a recent handshake.
+5. On a client machine, `sudo wg show` reports a recent handshake.
 
-If a device shows a relayed connection you did not expect, its direct path is
-not working. That is the relay doing its job — but if you thought direct should
-work, check the port forward.
+If a device reports a relayed connection that you did not expect, its direct path
+is not working. The relay is behaving correctly in that case, but if you believed
+a direct connection should be possible, check the port forward on the relevant
+router.
 
 ---
 
@@ -424,9 +502,9 @@ work, check the port forward.
 
 | Concern | Owner |
 |---|---|
-| App updates, PHP, TLS, Postgres backups | Laravel Cloud |
-| Migrations on deploy | Your deploy commands |
-| Relay process and its restarts | RunCloud Supervisor |
-| Relay firewall rule | You, once |
-| Agent binaries | GitHub Actions |
-| Agent updates on machines | You, by re-running the install |
+| Application updates, PHP, TLS, PostgreSQL backups | Laravel Cloud |
+| Running migrations on deployment | Your deployment commands |
+| The relay process and its restarts | RunCloud Supervisor |
+| The relay's firewall rule | You, once |
+| Building agent binaries | GitHub Actions |
+| Updating agents on machines | You, by re-running the install script |
