@@ -8,7 +8,12 @@
 BIN_DIR := ../bin
 DIST_DIR := ../dist
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
-LDFLAGS := -s -w
+MODULE  := github.com/josephmcgarvey/hyperlocal-control/agent
+
+# VERSION is stamped into the binary, not just computed. Without the -X the
+# agent falls back to its compiled-in default and reports that to the control
+# plane, so every build looks like the same version in the panel.
+LDFLAGS := -s -w -X $(MODULE)/internal/agent.Version=$(VERSION)
 
 # The agent runs on devices; the relay runs on a server with a public address.
 AGENT_TARGETS := \
@@ -32,6 +37,10 @@ all:
 
 .PHONY: release
 release:
+	@# Emptied first, not just created. The release workflow uploads dist/*,
+	@# so a binary left behind by an earlier build — under an old name, or for
+	@# a target since dropped — would be published alongside this one.
+	@rm -rf $(DIST_DIR)
 	@mkdir -p $(DIST_DIR)
 	@$(foreach target,$(AGENT_TARGETS), \
 		os=$(word 1,$(subst /, ,$(target))); arch=$(word 2,$(subst /, ,$(target))); \

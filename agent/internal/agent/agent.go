@@ -22,8 +22,15 @@ import (
 	"github.com/josephmcgarvey/hyperlocal-control/agent/internal/wgkey"
 )
 
-// Version is the agent version reported to the control plane.
-const Version = "0.1.0"
+// Version is the agent version reported to the control plane, and shown by
+// `hyperlocal-agent --version`.
+//
+// A var rather than a const so the build can stamp it: the Makefile passes
+// -X ...agent.Version=$(VERSION), derived from `git describe`. The value here
+// is only what a plain `go build` produces. It must not be a const — the
+// linker cannot rewrite one, which is why every release so far reported
+// 0.1.0 no matter what it was tagged.
+var Version = "dev"
 
 // Options configures a run.
 type Options struct {
