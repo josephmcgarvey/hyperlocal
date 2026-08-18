@@ -157,3 +157,9 @@ sudo systemctl status hyperlocal-control hyperlocal-control-queue hyperlocal-con
 sudo systemctl restart hyperlocal-control
 journalctl -u hyperlocal-control -f
 ```
+
+## Licence
+
+Copyright (c) 2026 Joseph McGarvey. All rights reserved. This software is
+proprietary; see [`LICENSE`](LICENSE). Third-party dependencies keep their own
+licences and are unaffected.
