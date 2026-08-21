@@ -12,7 +12,16 @@ import (
 )
 
 // DefaultListenPort is the UDP port the agent listens on by default.
-const DefaultListenPort = 41641
+//
+// Not 41641, which is Tailscale's default, and not 51820, which is
+// WireGuard's own. Anyone reaching for a self-hosted private network is
+// unusually likely to have one or both already running, and a collision does
+// not announce itself: the other process receives the handshakes, cannot make
+// sense of them, and drops them. The tunnel then looks configured and passes
+// no traffic. 51827 sits beside the WireGuard convention, so it still reads as
+// WireGuard traffic in a firewall log, without being a port anything else
+// claims by default.
+const DefaultListenPort = 51827
 
 // keepaliveSeconds keeps a NAT mapping open so a peer behind NAT stays
 // reachable without having to initiate every conversation itself.

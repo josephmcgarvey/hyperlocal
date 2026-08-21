@@ -40,7 +40,7 @@ accept an incoming connection, which is most commonly caused by an internet
 provider that places its customers behind carrier-grade NAT. Test for this before
 building anything: run `curl ifconfig.me` on the machine in question and compare
 the address it returns with the WAN address shown on your router's status page.
-If the two addresses are identical, forward UDP port `41641` to that machine
+If the two addresses are identical, forward UDP port `51827` to that machine
 instead and omit the relay entirely.
 
 ---

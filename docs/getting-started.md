@@ -558,13 +558,13 @@ all currently supported Linux distributions.
 sudo apt install -y wireguard-tools
 ```
 
-If the machine runs a host firewall, permit inbound UDP 41641 as well. A router
+If the machine runs a host firewall, permit inbound UDP 51827 as well. A router
 port forward alone is not enough: the packet reaches the machine and is then
 dropped by the host, which looks identical to the forward not working.
 
 ```bash
 sudo ufw status                  # skip the next line if this reports inactive
-sudo ufw allow 41641/udp
+sudo ufw allow 51827/udp
 ```
 
 ### 2. Copy the agent onto the machine
@@ -898,7 +898,7 @@ curl ifconfig.me
 ```
 
 If the two addresses are identical, the machine can accept incoming connections.
-Forward UDP port `41641` to it on your router and omit the relay entirely, which
+Forward UDP port `51827` to it on your router and omit the relay entirely, which
 is both simpler and faster because traffic then remains direct.
 
 If the two addresses differ, your provider is using carrier-grade NAT, there is
@@ -1002,7 +1002,7 @@ This message indicates the same condition as above, and is not an error.
 ### There is no connectivity, and `wg show` reports no handshake
 
 There is no usable network path between the two machines. Either forward UDP port
-`41641` to one of them on its router, or install the relay as described in
+`51827` to one of them on its router, or install the relay as described in
 Part 5.
 
 ### The tunnel is established but connections are refused

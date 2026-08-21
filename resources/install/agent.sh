@@ -26,7 +26,7 @@ INTERFACE="wg0"
 PREFIX="${PREFIX:-/usr/local}"
 BIN="${PREFIX}/bin/hyperlocal-agent"
 STATE_DIR="${STATE_DIR:-/var/lib/hyperlocal-agent}"
-LISTEN_PORT="${LISTEN_PORT:-41641}"
+LISTEN_PORT="${LISTEN_PORT:-51827}"
 
 say()  { echo "==> $*"; }
 warn() { echo "    warning: $*" >&2; }

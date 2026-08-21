@@ -70,7 +70,7 @@ $env:HYPERLOCAL_TOKEN = 'hl_YOURTOKEN'; irm https://your-control-plane/install.p
 ```
 
 Either way, the script installs WireGuard if it is missing, downloads the agent
-build matching the machine, registers the service, opens UDP 41641 if `ufw` is
+build matching the machine, registers the service, opens UDP 51827 if `ufw` is
 active, and on macOS adds the packet-filter anchor the agent's rules load into.
 Re-running it on a machine that is already enrolled upgrades in place, keeping
 the device's identity, address and keys.
@@ -170,13 +170,27 @@ Install the WireGuard userspace tools first.
 sudo apt install wireguard-tools      # or dnf, or pacman
 ```
 
-If this machine runs a host firewall, permit inbound UDP on the port the agent
+### If the agent cannot receive
+
+The agent listens on UDP **51827**. Two things commonly take a port out from
+under it, and neither announces itself — the other process receives the
+handshakes, cannot authenticate them, and drops them, so both ends look
+configured and no traffic passes.
+
+**Another VPN already holds the port.** Tailscale defaults to 41641 and
+WireGuard to 51820, which is why neither is used here. If something else has
+51827, the agent says so at startup and names the remedy; run it with
+`--listen-port` on a free port, or find the owner with `ss -lunp | grep 51827`.
+The port a machine listens on is advertised to its peers, so changing it on one
+machine is enough — the others retarget at their next poll.
+
+**A host firewall drops it.** Permit inbound UDP on the port the agent
 listens on. Forwarding the port on your router is not sufficient on its own,
 because the host will still drop the packet after the router has delivered it.
 
 ```bash
 sudo ufw status                  # skip the next line if this reports inactive
-sudo ufw allow 41641/udp
+sudo ufw allow 51827/udp
 ```
 
 Then run the install script, substituting your control plane URL, your enrollment

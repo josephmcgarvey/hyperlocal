@@ -135,7 +135,7 @@ Report liveness and connectivity.
   "agent_version": "0.2.0",
   "os_version": "24.04",
   "endpoints": [
-    { "address": "192.168.1.50", "port": 41641, "type": "local", "priority": 0 }
+    { "address": "192.168.1.50", "port": 51827, "type": "local", "priority": 0 }
   ]
 }
 ```
@@ -181,7 +181,7 @@ Fetch the compiled configuration to apply.
         "public_key": "5tZ0Z1w...=",
         "addresses": { "ipv4": "100.100.0.2", "ipv6": null },
         "allowed_ips": ["100.100.0.2/32"],
-        "endpoints": [{ "address": "192.168.1.50", "port": 41641, "type": "local" }],
+        "endpoints": [{ "address": "192.168.1.50", "port": 51827, "type": "local" }],
         "access": {
           "outbound": [{ "protocol": "tcp", "ports": [22] }],
           "inbound": []
@@ -330,7 +330,7 @@ TOKEN=$(echo "$RESP" | jq -r .data.credential.token)
 
 curl -s -X POST $BASE/api/v1/devices/$DEVICE/heartbeat \
   -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
-  -d '{"endpoints":[{"address":"192.168.1.50","port":41641}]}'
+  -d '{"endpoints":[{"address":"192.168.1.50","port":51827}]}'
 
 curl -s $BASE/api/v1/devices/$DEVICE/peer-map -H "Authorization: Bearer $TOKEN"
 ```

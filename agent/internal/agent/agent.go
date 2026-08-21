@@ -314,6 +314,14 @@ func (a *Agent) Run(ctx context.Context) error {
 	ticker := time.NewTicker(a.options.Interval)
 	defer ticker.Stop()
 
+	if err := a.checkListenPort(ctx, wgconf.ExecRunner); err != nil {
+		// Logged rather than fatal. The agent still heartbeats, so the device
+		// stays visible in the panel with its version and address — a crash
+		// loop would remove exactly the evidence an operator needs. The tunnel
+		// will not carry traffic until this is resolved.
+		a.log.Error("listen port unavailable", "error", err)
+	}
+
 	// Sync once immediately so starting the agent takes effect at once rather
 	// than after a full interval.
 	a.syncOnce(ctx)

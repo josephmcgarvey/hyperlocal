@@ -23,7 +23,7 @@ already proved possession of a key.
 ## Determining which setup you need
 
 **If your router can forward a UDP port,** you do not need the relay. Forward UDP
-port `41641` to the dev server, and the laptop will always be able to reach it,
+port `51827` to the dev server, and the laptop will always be able to reach it,
 because the laptop is always the party that initiates the connection. Continue to
 [Setup](#setup) below and leave relaying switched off.
 
@@ -142,7 +142,7 @@ walk to it.
 Once the connection has proved reliable, make the following changes.
 
 - Remove the port 22 forward on your router.
-- If you forwarded UDP port `41641` for WireGuard, keep that forward in place.
+- If you forwarded UDP port `51827` for WireGuard, keep that forward in place.
 - Optionally, bind `sshd` to the private address only, so that it is not
   listening on your local network either, by setting
   `ListenAddress 100.100.0.2`.
