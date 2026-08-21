@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\SystemSetting;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 
@@ -71,14 +72,32 @@ class AgentDownloadController extends Controller
             ->get("https://api.github.com/repos/{$repository}/{$path}");
 
         if (! $release->successful()) {
-            throw new HttpException(502, 'Could not reach the release for this agent.');
+            // Every one of these arrived as the same opaque 502 at first, which
+            // left an operator with a broken install and nothing to act on. The
+            // cause is knowable, so it is reported. The token is never echoed.
+            $reason = match ($release->status()) {
+                401 => 'the release access token was rejected — it may be wrong or expired',
+                403 => 'the release access token lacks permission, or the API rate limit was hit',
+                404 => "no repository '{$repository}'".($tag === 'latest' ? '' : " or tag '{$tag}'").' was visible to that token — check the name, and that the token grants Contents: Read-only on it',
+                default => 'the release could not be read (HTTP '.$release->status().')',
+            };
+
+            Log::warning('Agent download failed to resolve a release', [
+                'repository' => $repository,
+                'tag' => $tag,
+                'github_status' => $release->status(),
+            ]);
+
+            throw new HttpException(502, 'Could not read the agent release: '.$reason.'.');
         }
 
         $assetId = collect($release->json('assets') ?? [])
             ->firstWhere('name', $name)['id'] ?? null;
 
         if ($assetId === null) {
-            throw new HttpException(404, "No published build named {$name}.");
+            $published = collect($release->json('assets') ?? [])->pluck('name')->implode(', ');
+
+            throw new HttpException(404, "That release publishes no build named {$name}. It has: ".($published ?: 'no assets at all').'.');
         }
 
         // Redirects are not followed on purpose. GitHub answers with a 302 to

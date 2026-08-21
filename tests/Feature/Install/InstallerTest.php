@@ -124,3 +124,54 @@ it('asks GitHub for the windows build by its .exe name', function () {
 
     $this->get('/agent/download/windows-amd64?token='.usableToken())->assertRedirect();
 });
+
+/*
+|--------------------------------------------------------------------------
+| Saying what went wrong
+|--------------------------------------------------------------------------
+|
+| These all arrived as the same bare 502 at first, which left an operator with
+| a broken install and no way to tell a wrong repository from an expired token.
+|
+*/
+
+it('names the cause when the release cannot be read', function (int $githubStatus, string $expected) {
+    configureReleases();
+
+    Http::fake([
+        'api.github.com/*' => Http::response(['message' => 'nope'], $githubStatus),
+    ]);
+
+    $response = $this->getJson('/agent/download/linux-amd64')->assertStatus(502);
+
+    expect($response->json('message'))->toContain($expected);
+})->with([
+    'expired token' => [401, 'token was rejected'],
+    'insufficient scope' => [403, 'lacks permission'],
+    'wrong repository' => [404, 'check the name'],
+]);
+
+it('never puts the release token in an error a device can read', function () {
+    // Asserted with debug off, which is the only configuration this endpoint is
+    // meant to run in. With APP_DEBUG on, Laravel's stack trace renders the
+    // arguments passed to Http::withToken and the token appears in the page —
+    // one more reason the deployment guide insists on disabling it.
+    config(['app.debug' => false]);
+
+    configureReleases();
+
+    Http::fake(['api.github.com/*' => Http::response(['message' => 'nope'], 401)]);
+
+    $response = $this->getJson('/agent/download/linux-amd64');
+
+    expect($response->getContent())->not->toContain('ghp_secret');
+});
+
+it('lists what the release does publish when the build is missing', function () {
+    configureReleases();
+    fakeRelease('hyperlocal-agent-darwin-arm64');
+
+    $response = $this->getJson('/agent/download/linux-amd64')->assertNotFound();
+
+    expect($response->json('message'))->toContain('hyperlocal-agent-darwin-arm64');
+});

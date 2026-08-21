@@ -24,7 +24,10 @@ return Application::configure(basePath: dirname(__DIR__))
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
+        // The agent download is fetched by curl inside the installer, not by a
+        // browser, so a failure there has to arrive as a message the script can
+        // show rather than an HTML error page.
         $exceptions->shouldRenderJsonWhen(
-            fn (Request $request) => $request->is('api/*'),
+            fn (Request $request) => $request->is('api/*') || $request->is('agent/download/*'),
         );
     })->create();
