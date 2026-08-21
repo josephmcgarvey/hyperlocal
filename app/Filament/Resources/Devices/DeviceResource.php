@@ -9,6 +9,7 @@ use App\Filament\Resources\Devices\Pages\ListDevices;
 use App\Filament\Resources\Devices\Pages\ViewDevice;
 use App\Filament\Resources\Devices\RelationManagers\TmuxSessionsRelationManager;
 use App\Models\Device;
+use App\Rules\SshUsername;
 use App\Services\Audit\AuditRecorder;
 use BackedEnum;
 use Filament\Actions\Action;
@@ -76,6 +77,10 @@ class DeviceResource extends Resource
                 TextInput::make('ssh_user')
                     ->label('SSH user')
                     ->maxLength(64)
+                    // Same rule as enrollment. This value is pasted into a
+                    // shell by whoever copies the commands below it, so the
+                    // panel cannot be the lax way in.
+                    ->rule(new SshUsername)
                     ->helperText('Used to build the copyable SSH and tmux commands.'),
             ])->columns(2),
 

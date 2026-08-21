@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Api\V1;
 
+use App\Rules\SshUsername;
 use App\Rules\WireGuardPublicKey;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -37,7 +38,7 @@ class ClaimEnrollmentRequest extends FormRequest
             'os_version' => ['nullable', 'string', 'max:64'],
             'arch' => ['nullable', 'string', 'max:32'],
             'agent_version' => ['nullable', 'string', 'max:32'],
-            'ssh_user' => ['nullable', 'string', 'max:64', 'regex:/^[a-z_][a-z0-9_\-]*$/'],
+            'ssh_user' => ['nullable', 'string', 'max:64', new SshUsername],
         ];
     }
 
@@ -48,7 +49,6 @@ class ClaimEnrollmentRequest extends FormRequest
     {
         return [
             'hostname.regex' => 'The hostname must be a valid DNS label.',
-            'ssh_user.regex' => 'The SSH user must be a valid POSIX username.',
         ];
     }
 }
