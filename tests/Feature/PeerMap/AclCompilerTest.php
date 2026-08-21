@@ -1,7 +1,9 @@
 <?php
 
+use App\Enums\AclAction;
 use App\Enums\AclProtocol;
 use App\Enums\DeviceStatus;
+use App\Enums\EndpointType;
 use App\Models\AclRule;
 use App\Models\Device;
 use App\Models\DeviceKey;
@@ -340,4 +342,44 @@ it('does not treat recompilation as a change', function () {
     $second = compiler()->compile($network);
 
     expect($first)->toBe($second);
+});
+
+/*
+|--------------------------------------------------------------------------
+| Endpoints reaching the agent
+|--------------------------------------------------------------------------
+*/
+
+it('keeps a LAN address even when a device reports many interfaces', function () {
+    // The compiler used to sort by priority and keep four. The observed public
+    // address carries 10 and LAN addresses carry 0, so on a machine running a
+    // few bridges the real 192.168 address was dropped before the agent ever
+    // saw it — and the agent cannot prefer a local endpoint it was not given.
+    [$network, $laptop, $server] = hyperlocal();
+
+    $server->endpoints()->create([
+        'address' => '203.0.113.9', 'port' => 41641,
+        'type' => EndpointType::Observed, 'priority' => 10, 'observed_at' => now(),
+    ]);
+
+    foreach (['172.17.0.1', '172.18.0.1', '172.19.0.1', '10.8.0.1', '192.168.1.50'] as $address) {
+        $server->endpoints()->create([
+            'address' => $address, 'port' => 41641,
+            'type' => EndpointType::Local, 'priority' => 0, 'observed_at' => now(),
+        ]);
+    }
+
+    AclRule::factory()->create([
+        'network_id' => $network->id,
+        'action' => AclAction::Allow,
+        'sources' => ['*'],
+        'destinations' => ['*'],
+        'protocol' => AclProtocol::Any,
+        'position' => 10,
+    ]);
+
+    $addresses = collect(peersOf($network, $laptop)[0]['endpoints'])->pluck('address');
+
+    expect($addresses)->toContain('192.168.1.50')
+        ->and($addresses)->toContain('203.0.113.9');
 });

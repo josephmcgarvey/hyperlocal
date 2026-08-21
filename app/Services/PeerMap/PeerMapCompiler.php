@@ -203,9 +203,19 @@ class PeerMapCompiler
                 $device->ipv4_address === null ? null : $device->ipv4_address.'/32',
                 $device->ipv6_address === null ? null : $device->ipv6_address.'/128',
             ])),
+            // Every endpoint the device reported, not a shortlist. Sorting by
+            // priority and taking four dropped LAN addresses first — they carry
+            // priority 0 against the observed public address's 10 — so a peer
+            // on the same network could arrive with no local address to choose
+            // and the agent would send traffic out to the WAN for a machine one
+            // hop away. The heartbeat already caps this at 16; matching that
+            // keeps the map bounded without deciding for the agent.
+            //
+            // Address breaks ties so an unchanged set compiles identically and
+            // does not churn the revision.
             'endpoints' => $device->endpoints
-                ->sortByDesc('priority')
-                ->take(4)
+                ->sortBy([['priority', 'desc'], ['address', 'asc']])
+                ->take(16)
                 ->map(fn ($endpoint) => [
                     'address' => $endpoint->address,
                     'port' => $endpoint->port,
