@@ -54,8 +54,9 @@ for a machine with nobody at a keyboard.
 
 See [`docs/deployment.md`](docs/deployment.md) for hosting options,
 [`docs/install.md`](docs/install.md) for getting machines onto the network,
-and [`docs/home-server.md`](docs/home-server.md) for reaching a home machine
-without exposing SSH.
+[`docs/home-server.md`](docs/home-server.md) for reaching a home machine
+without exposing SSH, and [`docs/team-access.md`](docs/team-access.md) for
+giving other people access to a server.
 
 **Platform support:** Linux and macOS are fully supported. Windows works, with
 the outbound half of ACL policy not enforced — see the install guide for why.

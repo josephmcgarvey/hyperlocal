@@ -1100,5 +1100,7 @@ sudo systemctl restart hyperlocal-control-queue hyperlocal-control-scheduler
   between platforms
 - [`home-server.md`](home-server.md) — reaching a machine at home and closing the
   SSH port on your router
+- [`team-access.md`](team-access.md) — giving other people access to a server
+  without sharing credentials
 - [`api-v1.md`](api-v1.md) — the agent protocol, if you intend to write your own
   tooling

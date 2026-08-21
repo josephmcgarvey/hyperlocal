@@ -6,7 +6,8 @@ scripts. For a step-by-step walkthrough that assumes no prior knowledge, read
 [`getting-started.md`](getting-started.md) instead.
 
 For the specific case of reaching a machine at home and closing the SSH port on
-your router, see [`home-server.md`](home-server.md). For guidance on where to
+your router, see [`home-server.md`](home-server.md). For letting other people
+reach a server, see [`team-access.md`](team-access.md). For guidance on where to
 host the control plane and the relay, see [`deployment.md`](deployment.md).
 
 Each section below names the machine on which its steps are performed. Unless
