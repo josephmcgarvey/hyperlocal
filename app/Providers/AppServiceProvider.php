@@ -85,6 +85,14 @@ class AppServiceProvider extends ServiceProvider
             Limit::perHour(60)->by($request->ip()),
         ]);
 
+        // The installer is unauthenticated and each download costs an outbound
+        // call to GitHub. Generous enough to reinstall a fleet, tight enough
+        // that the endpoint is not a free proxy.
+        RateLimiter::for('installer', fn (Request $request) => [
+            Limit::perMinute(20)->by($request->ip()),
+            Limit::perHour(120)->by($request->ip()),
+        ]);
+
         // Authenticated agents poll frequently; the limit is per device so one
         // misbehaving agent cannot starve the others.
         RateLimiter::for('agent', function (Request $request) {

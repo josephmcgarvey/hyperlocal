@@ -40,6 +40,9 @@ class SystemSettings extends Page
         'relay.endpoint' => false,
         'relay.health_url' => false,
         'relay.shared_secret' => true,
+        'agent.github_repo' => false,
+        'agent.release_tag' => false,
+        'agent.github_token' => true,
         'agent.minimum_version' => false,
     ];
 
@@ -62,6 +65,7 @@ class SystemSettings extends Page
             'agent.minimum_version' => SystemSetting::read('agent.minimum_version'),
             // Secrets are deliberately not read back into the form.
             'relay.shared_secret' => null,
+            'agent.github_token' => null,
         ]);
     }
 
@@ -103,7 +107,30 @@ class SystemSettings extends Page
                         ->placeholder('0.1.0')
                         ->maxLength(32)
                         ->helperText('Surfaced in the agent overview so out-of-date devices are visible.'),
-                ]),
+
+                    TextInput::make('agent.github_repo')
+                        ->label('Release repository')
+                        ->placeholder('owner/repository')
+                        ->maxLength(255)
+                        ->helperText('Where the installer fetches agent builds from. Required for one-line install.'),
+
+                    TextInput::make('agent.release_tag')
+                        ->label('Release tag')
+                        ->placeholder('latest')
+                        ->maxLength(64)
+                        ->helperText('Pin devices to a version, or leave blank to track the newest release.'),
+
+                    TextInput::make('agent.github_token')
+                        ->label('Release access token')
+                        ->password()
+                        ->revealable()
+                        ->maxLength(255)
+                        ->helperText(
+                            SystemSetting::query()->whereKey('agent.github_token')->exists()
+                                ? 'A token is stored. Leave blank to keep it. Devices never receive it — the panel resolves downloads for them.'
+                                : 'A read-only token for the repository above. Needed only because it is private.'
+                        ),
+                ])->columns(2),
             ])
             ->statePath('data');
     }

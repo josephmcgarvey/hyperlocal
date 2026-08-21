@@ -41,6 +41,13 @@ address. This was verified between two network namespaces with **no route
 between them** — a real WireGuard handshake and sustained traffic over the relay,
 0% packet loss.
 
+Machines are added with one command, which the control plane serves with its
+own address baked in:
+
+```bash
+curl -fsSL https://your-control-plane/install.sh | sudo sh -s -- --token hl_...
+```
+
 See [`docs/deployment.md`](docs/deployment.md) for hosting options,
 [`docs/install.md`](docs/install.md) for getting machines onto the network,
 and [`docs/home-server.md`](docs/home-server.md) for reaching a home machine

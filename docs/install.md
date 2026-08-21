@@ -12,6 +12,42 @@ host the control plane and the relay, see [`deployment.md`](deployment.md).
 Each section below names the machine on which its steps are performed. Unless
 stated otherwise, the machine is the client that is joining the network.
 
+## The one-line install
+
+**Perform this step on:** each client machine.
+
+The control plane serves an installer with its own address already in it, so a
+machine needs one command and no prior setup. Create an enrollment token in the
+panel first, then on the machine:
+
+```bash
+curl -fsSL https://your-control-plane/install.sh | sudo sh -s -- --token hl_YOURTOKEN
+```
+
+```powershell
+# Windows, from an elevated PowerShell
+$env:HYPERLOCAL_TOKEN = 'hl_YOURTOKEN'; irm https://your-control-plane/install.ps1 | iex
+```
+
+That installs WireGuard if it is missing, downloads the agent build matching the
+machine, enrols it, registers the service, opens UDP 41641 if `ufw` is active,
+and on macOS adds the packet-filter anchor the agent's rules load into. Omit the
+token to upgrade a machine that is already enrolled: it keeps the device's
+identity, address and keys.
+
+For this to work an administrator must fill in **Administration → System
+settings → Agents**: the repository that publishes the builds, and a read-only
+access token for it. The token stays on the control plane — the panel resolves
+each download on the device's behalf, so no device ever holds a credential for
+your repository. Pin **Release tag** to hold a fleet at one version, or leave it
+blank to track the newest release.
+
+Enable **Approve devices automatically** on the network as well, and a new
+machine goes from nothing to a working tunnel with no panel step at all.
+
+The rest of this document covers installing from a checkout, which is what you
+want when building the agent yourself.
+
 ## Platform support
 
 The agent runs on Linux, macOS and Windows. The mechanism it uses to establish
