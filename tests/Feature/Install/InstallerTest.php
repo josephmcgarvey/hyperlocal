@@ -114,8 +114,22 @@ it('rejects a platform that is not a published build', function (string $platfor
     'plausible but wrong' => 'linux-x86_64',
 ]);
 
+it('reports an upstream failure as 4xx, so the edge does not eat the message', function () {
+    // Laravel Cloud's proxy replaces the body of a 5xx from the origin with its
+    // own plain-text page. A 502 here meant the operator saw "error code: 502"
+    // and nothing else, which is how a wrong repository name went undiagnosed.
+    configureReleases();
+
+    Http::fake(['api.github.com/*' => Http::response(['message' => 'nope'], 404)]);
+
+    $response = $this->getJson('/agent/download/linux-amd64');
+
+    expect($response->status())->toBeLessThan(500)
+        ->and($response->json('message'))->toContain('Could not read the agent release');
+});
+
 it('says so plainly when releases are not configured', function () {
-    $this->get('/agent/download/linux-amd64')->assertStatus(503);
+    $this->get('/agent/download/linux-amd64')->assertStatus(424);
 });
 
 it('asks GitHub for the windows build by its .exe name', function () {
@@ -142,7 +156,7 @@ it('names the cause when the release cannot be read', function (int $githubStatu
         'api.github.com/*' => Http::response(['message' => 'nope'], $githubStatus),
     ]);
 
-    $response = $this->getJson('/agent/download/linux-amd64')->assertStatus(502);
+    $response = $this->getJson('/agent/download/linux-amd64')->assertStatus(424);
 
     expect($response->json('message'))->toContain($expected);
 })->with([

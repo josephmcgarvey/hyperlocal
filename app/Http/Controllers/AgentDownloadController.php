@@ -23,6 +23,11 @@ use Symfony\Component\HttpKernel\Exception\HttpException;
  * source, not this artefact — so requiring a token bought nothing and cost the
  * token-free join. The route stays rate limited.
  *
+ * Upstream failures are reported as 424 rather than 502. Laravel Cloud sits
+ * behind an edge proxy that replaces the body of a 5xx from the origin with its
+ * own "error code: 502" page, so a message explaining what to fix never reached
+ * the operator — the whole point of writing one. A 4xx passes through intact.
+ *
  * It redirects rather than proxies. GitHub answers an asset request with a
  * short-lived signed URL, and handing that straight to the caller keeps a
  * 6 MB download out of PHP entirely — which matters on a platform billing for
@@ -50,7 +55,7 @@ class AgentDownloadController extends Controller
         $token = SystemSetting::read('agent.github_token');
 
         if (blank($repository) || blank($token)) {
-            throw new HttpException(503, 'Agent downloads are not configured. Set the agent repository and token in system settings.');
+            throw new HttpException(424, 'Agent downloads are not configured. Set the release repository and access token under System settings, Agents.');
         }
 
         $tag = SystemSetting::read('agent.release_tag') ?: 'latest';
@@ -88,7 +93,7 @@ class AgentDownloadController extends Controller
                 'github_status' => $release->status(),
             ]);
 
-            throw new HttpException(502, 'Could not read the agent release: '.$reason.'.');
+            throw new HttpException(424, 'Could not read the agent release: '.$reason.'.');
         }
 
         $assetId = collect($release->json('assets') ?? [])
@@ -112,7 +117,7 @@ class AgentDownloadController extends Controller
         $location = $asset->header('Location');
 
         if (blank($location)) {
-            throw new HttpException(502, 'The release did not return a download location.');
+            throw new HttpException(424, 'The release did not return a download location.');
         }
 
         return $location;
