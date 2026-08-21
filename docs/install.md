@@ -21,19 +21,59 @@ machine needs one command and no prior setup. Create an enrollment token in the
 panel first, then on the machine:
 
 ```bash
-curl -fsSL https://your-control-plane/install.sh | sudo sh -s -- --token hl_YOURTOKEN
+curl -fsSL https://your-control-plane/install.sh | sudo sh
 ```
 
 ```powershell
 # Windows, from an elevated PowerShell
+irm https://your-control-plane/install.ps1 | iex
+```
+
+There is nothing to paste in. The machine prints a short code:
+
+```
+To add this machine, open:
+
+    https://your-control-plane/admin/activate
+
+and enter this code:
+
+    UYTU-9W7Y
+
+Waiting for approval — this code expires in 15 minutes.
+```
+
+Open that page, type the code, and choose the network and tags the machine
+joins with. It is connected within a few seconds. The code is short enough to
+read aloud, and drawn from an alphabet with no characters that look alike, so
+it can be relayed to somebody sitting at the machine.
+
+Because the operator chooses the network and tags at approval, a machine still
+cannot place itself into a policy group — the same guarantee an enrollment
+token gives, decided at approval rather than at minting.
+
+Approve only a machine you are expecting. An activation request is
+unauthenticated, so everything the panel shows about it — hostname, operating
+system, address — is what the machine claimed, not something verified.
+
+### Unattended installs
+
+For a machine with nobody at a keyboard, pass a token instead and it joins
+without waiting:
+
+```bash
+curl -fsSL https://your-control-plane/install.sh | sudo sh -s -- --token hl_YOURTOKEN
+```
+
+```powershell
 $env:HYPERLOCAL_TOKEN = 'hl_YOURTOKEN'; irm https://your-control-plane/install.ps1 | iex
 ```
 
-That installs WireGuard if it is missing, downloads the agent build matching the
-machine, enrols it, registers the service, opens UDP 41641 if `ufw` is active,
-and on macOS adds the packet-filter anchor the agent's rules load into. Omit the
-token to upgrade a machine that is already enrolled: it keeps the device's
-identity, address and keys.
+Either way, the script installs WireGuard if it is missing, downloads the agent
+build matching the machine, registers the service, opens UDP 41641 if `ufw` is
+active, and on macOS adds the packet-filter anchor the agent's rules load into.
+Re-running it on a machine that is already enrolled upgrades in place, keeping
+the device's identity, address and keys.
 
 For this to work an administrator must fill in **Administration → System
 settings → Agents**: the repository that publishes the builds, and a read-only

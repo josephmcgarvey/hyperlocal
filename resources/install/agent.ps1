@@ -4,7 +4,9 @@
 #
 #   irm __SERVER_URL__/install.ps1 | iex
 #
-# with the token supplied first, because a piped script takes no arguments:
+# With no token it prints a short code to type into the panel. To join without
+# anyone at a keyboard, set a token first, because a piped script takes no
+# arguments:
 #
 #   $env:HYPERLOCAL_TOKEN = 'hl_YOURTOKEN'; irm __SERVER_URL__/install.ps1 | iex
 #
@@ -73,7 +75,7 @@ try {
     Invoke-WebRequest -Uri $url -OutFile $Binary -UseBasicParsing
 }
 catch {
-    throw "Could not download the agent. If this device is not yet enrolled, set `$env:HYPERLOCAL_TOKEN first. ($_)"
+    throw "Could not download the agent from $Server. ($_)"
 }
 
 Unblock-File $Binary
@@ -98,8 +100,14 @@ if ($Token) {
     & $Binary enroll --server $Server --token $Token --ssh-user $SshUser --state-dir $StateDir
     if ($LASTEXITCODE -ne 0) { throw 'Enrollment failed.' }
 }
+elseif (Test-Path (Join-Path $StateDir 'state.json')) {
+    Say "Already enrolled, keeping this device's identity"
+}
 else {
-    Say 'No token given, assuming this device is already enrolled'
+    # No token and no identity: ask to be let in instead. The agent prints a
+    # short code to type into the panel, so nothing secret is copied here.
+    & $Binary activate --server $Server --ssh-user $SshUser --state-dir $StateDir
+    if ($LASTEXITCODE -ne 0) { throw 'Activation failed.' }
 }
 
 # ---------------------------------------------------------------------------

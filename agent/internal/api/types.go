@@ -147,3 +147,43 @@ type TmuxSession struct {
 type TmuxRequest struct {
 	Sessions []TmuxSession `json:"sessions"`
 }
+
+// StartActivationRequest asks the control plane to begin a device-code join.
+//
+// It carries no credential — a machine that has not joined has none — and the
+// public key is sent up front so approval can register it without a second
+// exchange.
+type StartActivationRequest struct {
+	PublicKey    string `json:"public_key"`
+	Hostname     string `json:"hostname,omitempty"`
+	OS           string `json:"os,omitempty"`
+	Arch         string `json:"arch,omitempty"`
+	AgentVersion string `json:"agent_version,omitempty"`
+	SSHUser      string `json:"ssh_user,omitempty"`
+}
+
+// StartActivationResponse splits the two codes: DeviceCode is the secret this
+// agent proves itself with, UserCode is the short one a person types.
+type StartActivationResponse struct {
+	Data struct {
+		DeviceCode      string `json:"device_code"`
+		UserCode        string `json:"user_code"`
+		VerificationURI string `json:"verification_uri"`
+		ExpiresIn       int    `json:"expires_in"`
+		Interval        int    `json:"interval"`
+	} `json:"data"`
+}
+
+// PollActivationResponse reports where an activation has got to. Credential is
+// populated only once, on the poll that first sees it approved.
+type PollActivationResponse struct {
+	Status string `json:"status"`
+	Data   struct {
+		Device     Device `json:"device"`
+		Credential struct {
+			Token     string `json:"token"`
+			ExpiresAt string `json:"expires_at"`
+			Type      string `json:"type"`
+		} `json:"credential"`
+	} `json:"data"`
+}

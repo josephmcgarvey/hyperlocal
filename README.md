@@ -45,8 +45,12 @@ Machines are added with one command, which the control plane serves with its
 own address baked in:
 
 ```bash
-curl -fsSL https://your-control-plane/install.sh | sudo sh -s -- --token hl_...
+curl -fsSL https://your-control-plane/install.sh | sudo sh
 ```
+
+The machine prints a short code; type it into **Network → Activate a device**
+and choose the network and tags it joins with. Pass `--token hl_...` instead
+for a machine with nobody at a keyboard.
 
 See [`docs/deployment.md`](docs/deployment.md) for hosting options,
 [`docs/install.md`](docs/install.md) for getting machines onto the network,

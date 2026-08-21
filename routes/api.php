@@ -4,9 +4,11 @@ use App\Http\Controllers\Api\V1\AckPeerMapController;
 use App\Http\Controllers\Api\V1\ClaimEnrollmentController;
 use App\Http\Controllers\Api\V1\HeartbeatController;
 use App\Http\Controllers\Api\V1\LogoutDeviceController;
+use App\Http\Controllers\Api\V1\PollActivationController;
 use App\Http\Controllers\Api\V1\ReportTmuxSessionsController;
 use App\Http\Controllers\Api\V1\RotateKeyController;
 use App\Http\Controllers\Api\V1\ShowPeerMapController;
+use App\Http\Controllers\Api\V1\StartActivationController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -24,6 +26,28 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
     Route::post('enrollments/claim', ClaimEnrollmentController::class)
         ->middleware(['throttle:enrollment', 'idempotent:v1.enrollments.claim'])
         ->name('enrollments.claim');
+
+    /*
+    |----------------------------------------------------------------------
+    | Device-code activation
+    |----------------------------------------------------------------------
+    |
+    | Joining without anyone copying a secret onto the machine. Both are
+    | unauthenticated, because a machine that has not joined has nothing to
+    | authenticate with, and neither grants anything by itself.
+    |
+    | Polling is limited separately and generously: an agent is told to poll
+    | every few seconds and must be able to, while starting an activation
+    | stays as tightly limited as enrollment.
+    |
+    */
+    Route::post('activations', StartActivationController::class)
+        ->middleware('throttle:enrollment')
+        ->name('activations.start');
+
+    Route::post('activations/poll', PollActivationController::class)
+        ->middleware('throttle:activation-poll')
+        ->name('activations.poll');
 
     // `device.token` confines a credential to its own device and rejects
     // browser sessions, which Sanctum would otherwise accept.

@@ -5,7 +5,10 @@
 # Served by the control plane, which substitutes its own URL below, so a machine
 # needs one command and no prior knowledge of where anything lives:
 #
-#   curl -fsSL __SERVER_URL__/install.sh | sudo sh -s -- --token hl_YOURTOKEN
+#   curl -fsSL __SERVER_URL__/install.sh | sudo sh
+#
+# With no token it prints a short code to type into the panel. Pass
+# --token hl_… instead to join without anyone at a keyboard.
 #
 # POSIX sh on purpose: it is piped into whatever /bin/sh is, which on Debian is
 # dash, so bash-isms would fail on exactly the machines this is meant to serve.
@@ -106,8 +109,7 @@ trap 'rm -f "$tmp"' EXIT
 url="$SERVER/agent/download/$platform"
 [ -n "$TOKEN" ] && url="$url?token=$TOKEN"
 
-curl -fsSL "$url" -o "$tmp" \
-    || die "could not download the agent. If this device is not yet enrolled, pass --token"
+curl -fsSL "$url" -o "$tmp" || die "could not download the agent from $SERVER"
 
 chmod 0755 "$tmp"
 install -m 0755 "$tmp" "$BIN"
@@ -142,8 +144,13 @@ if [ -n "$TOKEN" ]; then
     say "Enrolling with $SERVER"
     "$BIN" enroll --server "$SERVER" --token "$TOKEN" \
         --ssh-user "$SSH_USER" --state-dir "$STATE_DIR"
+elif [ -f "$STATE_DIR/state.json" ]; then
+    say "Already enrolled, keeping this device's identity"
 else
-    say "No token given, assuming this device is already enrolled"
+    # No token and no identity: ask to be let in instead. The agent prints a
+    # short code and waits for an operator to approve it in the panel, so
+    # nothing secret has to be copied onto this machine.
+    "$BIN" activate --server "$SERVER" --ssh-user "$SSH_USER" --state-dir "$STATE_DIR"
 fi
 
 # ---------------------------------------------------------------------------

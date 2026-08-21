@@ -25,6 +25,7 @@ import (
 const usage = `hyperlocal-agent %s
 
 Usage:
+  hyperlocal-agent activate --server URL [flags]
   hyperlocal-agent enroll --server URL --token TOKEN [flags]
   hyperlocal-agent run [flags]
   hyperlocal-agent sync [flags]
@@ -131,6 +132,9 @@ func run() error {
 		}
 
 		return instance.Enroll(ctx, *token)
+
+	case "activate":
+		return instance.Activate(ctx)
 
 	case "run":
 		logger.Info("agent starting",

@@ -85,6 +85,13 @@ class AppServiceProvider extends ServiceProvider
             Limit::perHour(60)->by($request->ip()),
         ]);
 
+        // An agent waiting for approval polls every few seconds by design, so
+        // this is far looser than enrollment — but still per address, so it
+        // cannot become a way to grind user codes.
+        RateLimiter::for('activation-poll', fn (Request $request) => [
+            Limit::perMinute(30)->by($request->ip()),
+        ]);
+
         // The installer is unauthenticated and each download costs an outbound
         // call to GitHub. Generous enough to reinstall a fleet, tight enough
         // that the endpoint is not a free proxy.

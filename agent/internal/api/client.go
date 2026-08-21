@@ -205,3 +205,43 @@ func messageFrom(raw []byte) string {
 
 	return payload.Message
 }
+
+// StartActivation begins a device-code join and returns both codes.
+func (c *Client) StartActivation(ctx context.Context, req StartActivationRequest) (*StartActivationResponse, error) {
+	var out StartActivationResponse
+
+	if err := c.do(ctx, http.MethodPost, "/api/v1/activations", req, &out, nil); err != nil {
+		return nil, err
+	}
+
+	return &out, nil
+}
+
+// PollActivation asks whether an activation has been approved yet.
+//
+// Waiting is the normal case, so a pending answer is not an error: the control
+// plane returns 202 with a body saying so, which decodes like any other
+// success. Only the terminal outcomes arrive as HTTP errors, and they are
+// turned back into statuses here so the caller has one thing to switch on.
+func (c *Client) PollActivation(ctx context.Context, deviceCode string) (*PollActivationResponse, error) {
+	var out PollActivationResponse
+
+	err := c.do(ctx, http.MethodPost, "/api/v1/activations/poll",
+		map[string]string{"device_code": deviceCode}, &out, nil)
+
+	var apiErr *Error
+	if errors.As(err, &apiErr) {
+		switch apiErr.StatusCode {
+		case http.StatusForbidden:
+			return &PollActivationResponse{Status: "denied"}, nil
+		case http.StatusGone:
+			return &PollActivationResponse{Status: "expired"}, nil
+		}
+	}
+
+	if err != nil {
+		return nil, err
+	}
+
+	return &out, nil
+}

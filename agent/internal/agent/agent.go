@@ -189,6 +189,117 @@ func (a *Agent) Enroll(ctx context.Context, enrollmentToken string) error {
 	return nil
 }
 
+// Activate joins without anyone copying a secret onto this machine.
+//
+// The agent asks for an activation, prints a short code, and waits. An operator
+// types that code into the panel and chooses the network and tags. Only then is
+// a credential issued, and only once.
+//
+// The key pair is generated here, before anything is sent, so that the public
+// half can travel with the request and the private half never leaves.
+func (a *Agent) Activate(ctx context.Context) error {
+	if a.state.Enrolled() {
+		return errors.New("this device is already enrolled; remove the state file to enrol again")
+	}
+
+	if a.options.ServerURL == "" {
+		return errors.New("a server URL is required to activate")
+	}
+
+	pair, err := wgkey.Generate()
+	if err != nil {
+		return err
+	}
+
+	hostname, _ := os.Hostname()
+
+	client := api.New(a.options.ServerURL, "", "")
+
+	started, err := client.StartActivation(ctx, api.StartActivationRequest{
+		PublicKey:    pair.Public,
+		Hostname:     hostname,
+		OS:           runtime.GOOS,
+		Arch:         runtime.GOARCH,
+		AgentVersion: Version,
+		SSHUser:      a.options.SSHUser,
+	})
+	if err != nil {
+		return fmt.Errorf("starting activation: %w", err)
+	}
+
+	// Printed rather than logged: this is the one thing a person has to read,
+	// and it should not be buried in structured output or a log file.
+	fmt.Printf("\nTo add this machine, open:\n\n    %s\n\nand enter this code:\n\n    %s\n\nWaiting for approval — this code expires in %d minutes.\n\n",
+		started.Data.VerificationURI,
+		started.Data.UserCode,
+		started.Data.ExpiresIn/60,
+	)
+
+	interval := time.Duration(started.Data.Interval) * time.Second
+	if interval <= 0 {
+		interval = 5 * time.Second
+	}
+
+	deadline := time.Now().Add(time.Duration(started.Data.ExpiresIn) * time.Second)
+
+	ticker := time.NewTicker(interval)
+	defer ticker.Stop()
+
+	for {
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-ticker.C:
+		}
+
+		if time.Now().After(deadline) {
+			return errors.New("this code expired before it was approved; run activate again")
+		}
+
+		result, err := client.PollActivation(ctx, started.Data.DeviceCode)
+		if err != nil {
+			// A poll that fails is usually the network, not a decision. Keep
+			// waiting rather than discarding a code a person may be typing.
+			a.log.Debug("polling activation failed", "error", err)
+
+			continue
+		}
+
+		switch result.Status {
+		case "pending":
+			continue
+		case "denied":
+			return errors.New("this activation was denied")
+		case "expired":
+			return errors.New("this activation expired; run activate again")
+		case "approved":
+			a.state = &state.State{
+				ServerURL:  a.options.ServerURL,
+				DeviceID:   result.Data.Device.ID,
+				Token:      result.Data.Credential.Token,
+				PrivateKey: pair.Private,
+				PublicKey:  pair.Public,
+				IPv4:       result.Data.Device.Addresses.IPv4,
+				IPv6:       result.Data.Device.Addresses.IPv6,
+			}
+
+			if err := a.store.Save(a.state); err != nil {
+				return err
+			}
+
+			a.log.Info("activated",
+				"device", a.state.DeviceID,
+				"ipv4", a.state.IPv4,
+				"status", result.Data.Device.Status,
+			)
+
+			return nil
+		default:
+			return fmt.Errorf("unexpected activation status %q", result.Status)
+		}
+	}
+}
+
 // Run polls until the context is cancelled.
 func (a *Agent) Run(ctx context.Context) error {
 	if !a.state.Enrolled() {

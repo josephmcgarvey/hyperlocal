@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\EnrollmentToken;
 use App\Models\SystemSetting;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Http;
@@ -15,6 +14,13 @@ use Symfony\Component\HttpKernel\Exception\HttpException;
  * The repository is private, so its release assets cannot be fetched with an
  * anonymous curl. Rather than put a GitHub credential on every device, the
  * control plane holds one and resolves the asset on the device's behalf.
+ *
+ * Deliberately unauthenticated. Gating this on an enrollment token was the
+ * first design, and it is incompatible with joining by device code: a machine
+ * downloads the agent before it has anything at all. The binary is a client
+ * program containing no credentials — the private repository protects the
+ * source, not this artefact — so requiring a token bought nothing and cost the
+ * token-free join. The route stays rate limited.
  *
  * It redirects rather than proxies. GitHub answers an asset request with a
  * short-lived signed URL, and handing that straight to the caller keeps a
@@ -39,8 +45,6 @@ class AgentDownloadController extends Controller
             abort(404);
         }
 
-        $this->authorizeDownload($request);
-
         $repository = SystemSetting::read('agent.github_repo');
         $token = SystemSetting::read('agent.github_token');
 
@@ -52,32 +56,6 @@ class AgentDownloadController extends Controller
         $name = 'hyperlocal-agent-'.$platform.(str_starts_with($platform, 'windows-') ? '.exe' : '');
 
         return redirect()->away($this->assetUrl($repository, $token, $tag, $name));
-    }
-
-    /**
-     * A device downloading for the first time has only its enrollment token, so
-     * that is what is accepted here. The token is checked, never consumed —
-     * downloading a binary is not enrolling, and a failed install must not burn
-     * a use.
-     *
-     * Every rejection is reported identically, so this endpoint cannot be used
-     * to discover which tokens exist.
-     */
-    private function authorizeDownload(Request $request): void
-    {
-        $plaintext = (string) ($request->query('token') ?? $request->bearerToken());
-
-        if ($plaintext === '') {
-            abort(401, 'An enrollment token is required.');
-        }
-
-        $token = EnrollmentToken::query()
-            ->where('token_hash', EnrollmentToken::hashPlaintext($plaintext))
-            ->first();
-
-        if ($token === null || ! $token->isUsable()) {
-            abort(401, 'An enrollment token is required.');
-        }
     }
 
     /**

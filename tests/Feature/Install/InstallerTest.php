@@ -64,44 +64,36 @@ it('serves the shell installer as a script rather than a download', function () 
 |--------------------------------------------------------------------------
 */
 
-it('redirects a usable token to the signed asset URL', function () {
-    configureReleases();
-    fakeRelease();
-
-    $this->get('/agent/download/linux-amd64?token='.usableToken())
-        ->assertRedirect('https://objects.example/signed/hyperlocal-agent');
-});
-
 it('never sends the release token to the device', function () {
     configureReleases();
     fakeRelease();
 
-    $response = $this->get('/agent/download/linux-amd64?token='.usableToken());
+    $response = $this->get('/agent/download/linux-amd64');
 
     expect($response->headers->get('Location'))->not->toContain('ghp_secret')
         ->and($response->getContent())->not->toContain('ghp_secret');
 });
 
-it('refuses a download without a usable token', function (?string $token) {
+it('serves the binary without a token, because a joining machine has none', function () {
+    // This was gated on an enrollment token at first, which is incompatible
+    // with joining by device code: the agent is downloaded before the machine
+    // has anything. The binary carries no credentials, so the gate protected
+    // nothing and prevented the token-free join.
     configureReleases();
     fakeRelease();
 
-    $this->get('/agent/download/linux-amd64'.($token === null ? '' : '?token='.$token))
-        ->assertUnauthorized();
-})->with([
-    'none' => null,
-    'unknown' => 'hl_neverissued',
-]);
-
-it('refuses a revoked token, so revoking also stops new installs', function () {
-    configureReleases();
-    fakeRelease();
-
-    $this->get('/agent/download/linux-amd64?token='.usableToken(['revoked_at' => now()]))
-        ->assertUnauthorized();
+    $this->get('/agent/download/linux-amd64')
+        ->assertRedirect('https://objects.example/signed/hyperlocal-agent');
 });
 
-it('does not consume a use, because downloading is not enrolling', function () {
+it('still accepts a token, so the enrollment path is unchanged', function () {
+    configureReleases();
+    fakeRelease();
+
+    $this->get('/agent/download/linux-amd64?token='.usableToken())->assertRedirect();
+});
+
+it('does not consume a use when a token is supplied', function () {
     configureReleases();
     fakeRelease();
 
@@ -110,21 +102,20 @@ it('does not consume a use, because downloading is not enrolling', function () {
 
     $this->get('/agent/download/linux-amd64?token='.$plaintext)->assertRedirect();
 
-    expect($token->fresh()->uses)->toBe(0)
-        ->and($token->fresh()->isUsable())->toBeTrue();
+    expect($token->fresh()->uses)->toBe(0);
 });
 
 it('rejects a platform that is not a published build', function (string $platform) {
     configureReleases();
 
-    $this->get('/agent/download/'.$platform.'?token='.usableToken())->assertNotFound();
+    $this->get('/agent/download/'.$platform)->assertNotFound();
 })->with([
     'invented' => 'linux-riscv',
     'plausible but wrong' => 'linux-x86_64',
 ]);
 
 it('says so plainly when releases are not configured', function () {
-    $this->get('/agent/download/linux-amd64?token='.usableToken())->assertStatus(503);
+    $this->get('/agent/download/linux-amd64')->assertStatus(503);
 });
 
 it('asks GitHub for the windows build by its .exe name', function () {
