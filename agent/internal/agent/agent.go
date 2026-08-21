@@ -298,7 +298,20 @@ func (a *Agent) syncPeerMap(ctx context.Context, client *api.Client) error {
 
 	relayEndpoints := a.relayEndpoints(ctx, peerMap)
 
-	cfg := wgconf.FromPeerMap(peerMap, a.state.PrivateKey, a.options.ListenPort, relayEndpoints)
+	cfg := wgconf.FromPeerMap(peerMap, a.state.PrivateKey, a.options.ListenPort, relayEndpoints, a.localNetworks())
+
+	// Logged under the same gate as the map itself, so a steady state stays
+	// quiet. Which endpoint was picked, and why, is otherwise only visible by
+	// inferring it from wg(8) transfer counters.
+	if changed {
+		for _, peer := range cfg.Peers {
+			a.log.Info("peer endpoint",
+				"peer", peer.PublicKey,
+				"endpoint", orNone(peer.Endpoint),
+				"via", peer.Via,
+			)
+		}
+	}
 
 	applyErr := a.options.Applier.Apply(ctx, cfg, wgconf.Addresses{
 		IPv4:     peerMap.Self.Addresses.IPv4,
@@ -574,6 +587,59 @@ func newIdempotencyKey() string {
 // Loopback and the tunnel interface itself are skipped: neither is useful to a
 // peer trying to reach us, and advertising the tunnel address would invite a
 // routing loop.
+// orNone labels an absent endpoint, which means no address was advertised at
+// all and WireGuard can only wait to be contacted.
+func orNone(endpoint string) string {
+	if endpoint == "" {
+		return "none"
+	}
+
+	return endpoint
+}
+
+// localNetworks are the subnets this machine is directly attached to. A peer
+// whose endpoint falls inside one of them can be reached over the LAN, which
+// wgconf.bestEndpoint prefers to a public address the router may not hairpin.
+//
+// The tunnel interface is excluded deliberately. Its subnet contains every
+// peer's tunnel address, and treating those as locally reachable would set a
+// peer's endpoint to an address only reachable through the tunnel being
+// configured.
+func (a *Agent) localNetworks() []*net.IPNet {
+	interfaces, err := net.Interfaces()
+	if err != nil {
+		return nil
+	}
+
+	networks := []*net.IPNet{}
+
+	for _, iface := range interfaces {
+		if iface.Flags&net.FlagUp == 0 || iface.Flags&net.FlagLoopback != 0 {
+			continue
+		}
+
+		if iface.Name == a.options.Interface {
+			continue
+		}
+
+		addresses, err := iface.Addrs()
+		if err != nil {
+			continue
+		}
+
+		for _, addr := range addresses {
+			ipNet, ok := addr.(*net.IPNet)
+			if !ok || ipNet.IP.IsLinkLocalUnicast() {
+				continue
+			}
+
+			networks = append(networks, ipNet)
+		}
+	}
+
+	return networks
+}
+
 func (a *Agent) localEndpoints() []api.Endpoint {
 	interfaces, err := net.Interfaces()
 	if err != nil {

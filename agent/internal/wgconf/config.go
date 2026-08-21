@@ -30,6 +30,11 @@ type Peer struct {
 	PublicKey  string
 	AllowedIPs []string
 	Endpoint   string
+
+	// Via records why Endpoint was chosen: "relay", "same-subnet", or
+	// "priority". Diagnostic only — Render ignores it, so it cannot affect the
+	// byte-identical output an unchanged map is required to produce.
+	Via string
 }
 
 // FromPeerMap builds a configuration from a compiled peer map.
@@ -41,7 +46,10 @@ type Peer struct {
 // relayEndpoints supplies a loopback address for peers that have no direct
 // path, keyed by public key. WireGuard is told nothing about the relay — it
 // simply sees a local endpoint and talks to it.
-func FromPeerMap(m *api.PeerMap, privateKey string, listenPort int, relayEndpoints map[string]string) Config {
+//
+// localNets are the subnets this machine is directly attached to; see
+// bestEndpoint for why they outrank a higher-priority public address.
+func FromPeerMap(m *api.PeerMap, privateKey string, listenPort int, relayEndpoints map[string]string, localNets []*net.IPNet) Config {
 	peers := make([]Peer, 0, len(m.Peers))
 
 	for _, peer := range m.Peers {
@@ -54,15 +62,24 @@ func FromPeerMap(m *api.PeerMap, privateKey string, listenPort int, relayEndpoin
 		// address produces no handshake, so preferring the direct endpoint
 		// here would just reinstate the path that does not work.
 		endpoint := relayEndpoints[peer.PublicKey]
+		via := "relay"
 
 		if endpoint == "" {
-			endpoint = bestEndpoint(peer.Endpoints)
+			var sameSubnet bool
+
+			endpoint, sameSubnet = bestEndpoint(peer.Endpoints, localNets)
+
+			via = "priority"
+			if sameSubnet {
+				via = "same-subnet"
+			}
 		}
 
 		peers = append(peers, Peer{
 			PublicKey:  peer.PublicKey,
 			AllowedIPs: peer.AllowedIPs,
 			Endpoint:   endpoint,
+			Via:        via,
 		})
 	}
 
@@ -82,24 +99,65 @@ func FromPeerMap(m *api.PeerMap, privateKey string, listenPort int, relayEndpoin
 // An empty result is fine: WireGuard will learn the peer's address from the
 // first packet it receives, so a peer with no known endpoint can still connect
 // as long as one side can initiate.
-func bestEndpoint(endpoints []api.Endpoint) string {
-	best := ""
+// bestEndpoint chooses the address most likely to produce a handshake, and
+// reports whether that address is on one of our own subnets.
+//
+// Priority alone is not enough. The control plane records the address it
+// observed a heartbeat arriving from at priority 10, above the LAN addresses a
+// device reports about itself at priority 0. That ordering is right when two
+// peers sit behind different NATs, where only the public address can work.
+//
+// It is wrong when the peer is on the same LAN. Sending to the public address
+// from inside the network needs the router to hairpin traffic back in, which
+// many consumer routers will not do — so the tunnel fails at home while working
+// from everywhere else, with no error, because WireGuard answers nothing it
+// cannot authenticate. An endpoint inside one of our own subnets therefore wins
+// outright, and priority only breaks ties within a tier.
+func bestEndpoint(endpoints []api.Endpoint, localNets []*net.IPNet) (endpoint string, sameSubnet bool) {
 	bestPriority := -1
 
-	for _, endpoint := range endpoints {
-		if endpoint.Address == "" || endpoint.Port == 0 {
+	for _, candidate := range endpoints {
+		if candidate.Address == "" || candidate.Port == 0 {
 			continue
 		}
 
-		if endpoint.Priority <= bestPriority {
-			continue
+		local := onLocalSubnet(candidate.Address, localNets)
+
+		if endpoint != "" {
+			// A same-subnet address already chosen is never given up.
+			if sameSubnet && !local {
+				continue
+			}
+
+			// Within a tier, priority decides.
+			if sameSubnet == local && candidate.Priority <= bestPriority {
+				continue
+			}
 		}
 
-		bestPriority = endpoint.Priority
-		best = joinHostPort(endpoint.Address, endpoint.Port)
+		endpoint = joinHostPort(candidate.Address, candidate.Port)
+		bestPriority = candidate.Priority
+		sameSubnet = local
 	}
 
-	return best
+	return endpoint, sameSubnet
+}
+
+// onLocalSubnet reports whether an address sits on a network this machine is
+// directly attached to.
+func onLocalSubnet(address string, localNets []*net.IPNet) bool {
+	ip := net.ParseIP(address)
+	if ip == nil {
+		return false
+	}
+
+	for _, network := range localNets {
+		if network != nil && network.Contains(ip) {
+			return true
+		}
+	}
+
+	return false
 }
 
 func joinHostPort(address string, port int) string {

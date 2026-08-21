@@ -558,6 +558,15 @@ all currently supported Linux distributions.
 sudo apt install -y wireguard-tools
 ```
 
+If the machine runs a host firewall, permit inbound UDP 41641 as well. A router
+port forward alone is not enough: the packet reaches the machine and is then
+dropped by the host, which looks identical to the forward not working.
+
+```bash
+sudo ufw status                  # skip the next line if this reports inactive
+sudo ufw allow 41641/udp
+```
+
 ### 2. Copy the agent onto the machine
 
 Run this command on the client machine to fetch the binary from the control plane

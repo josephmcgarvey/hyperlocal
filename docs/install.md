@@ -94,6 +94,15 @@ Install the WireGuard userspace tools first.
 sudo apt install wireguard-tools      # or dnf, or pacman
 ```
 
+If this machine runs a host firewall, permit inbound UDP on the port the agent
+listens on. Forwarding the port on your router is not sufficient on its own,
+because the host will still drop the packet after the router has delivered it.
+
+```bash
+sudo ufw status                  # skip the next line if this reports inactive
+sudo ufw allow 41641/udp
+```
+
 Then run the install script, substituting your control plane URL, your enrollment
 token and the account you connect over SSH as.
 
