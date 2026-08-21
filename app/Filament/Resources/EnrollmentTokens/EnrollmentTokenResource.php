@@ -134,6 +134,33 @@ class EnrollmentTokenResource extends Resource
 
                         Notification::make()->title('Token revoked')->success()->send();
                     }),
+
+                Action::make('delete')
+                    ->label('Delete')
+                    ->icon(Heroicon::OutlinedTrash)
+                    ->color('danger')
+                    // Only a spent token: revoked, expired, or out of uses. A
+                    // live one must stay, because deleting it destroys the
+                    // record of what it was issued for while an agent may
+                    // still be holding the plaintext.
+                    ->visible(fn (EnrollmentToken $record) => auth()->user()?->can('delete', $record) ?? false)
+                    ->requiresConfirmation()
+                    ->modalHeading('Delete this enrollment token?')
+                    ->modalDescription('The record is removed. Devices already enrolled with it are unaffected, and the audit trail of its use is kept.')
+                    ->action(function (EnrollmentToken $record, AuditRecorder $audit) {
+                        $audit->record(AuditAction::RecordDeleted, $record, [
+                            'before' => [
+                                'prefix' => $record->prefix,
+                                'uses' => $record->uses,
+                                'revoked_at' => $record->revoked_at?->toIso8601String(),
+                                'expires_at' => $record->expires_at?->toIso8601String(),
+                            ],
+                        ]);
+
+                        $record->delete();
+
+                        Notification::make()->title('Token deleted')->success()->send();
+                    }),
             ])
             ->defaultSort('created_at', 'desc');
     }

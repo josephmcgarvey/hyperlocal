@@ -16,6 +16,18 @@ class EnrollmentTokenPolicy extends BasePolicy
         return false;
     }
 
+    /**
+     * A token may be deleted once it can no longer be used — revoked, expired,
+     * or out of uses. All three are equally spent; the distinction only matters
+     * while a token is live, and a live one must not be deletable, because
+     * deleting it destroys the record of what it was issued for while an agent
+     * may still be holding the plaintext.
+     */
+    public function delete(User $user, $model): bool
+    {
+        return $user->canWrite() && ! $model->isUsable();
+    }
+
     public function revoke(User $user, EnrollmentToken $token): bool
     {
         return $user->canWrite();

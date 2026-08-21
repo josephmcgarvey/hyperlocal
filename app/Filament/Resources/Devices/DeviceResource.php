@@ -215,11 +215,58 @@ class DeviceResource extends Resource
                 static::approveAction(),
                 static::revokeAction(),
                 static::rotateCredentialAction(),
+                static::deleteAction(),
             ])
             ->toolbarActions([
-                BulkActionGroup::make([DeleteBulkAction::make()]),
+                BulkActionGroup::make([
+                    // Held to the same per-record rule as the single action.
+                    // Without this the bulk action would consult deleteAny
+                    // alone, which cannot see whether a device is revoked.
+                    DeleteBulkAction::make()
+                        ->authorizeIndividualRecords('delete'),
+                ]),
             ])
             ->defaultSort('hostname');
+    }
+
+    /**
+     * Remove a revoked device's record entirely.
+     *
+     * Offered only once a device is revoked, because deleting it releases its
+     * address back to the pool. The action is destructive in a way revocation
+     * is not: revoking stops a device working and keeps the evidence, deleting
+     * removes the record that it ever existed.
+     */
+    public static function deleteAction(): Action
+    {
+        return Action::make('delete')
+            ->label('Delete')
+            ->icon(Heroicon::OutlinedTrash)
+            ->color('danger')
+            ->visible(fn (Device $record) => auth()->user()?->can('delete', $record) ?? false)
+            ->requiresConfirmation()
+            ->modalHeading('Delete this device?')
+            ->modalDescription(fn (Device $record) => sprintf(
+                'The record for %s is removed and %s returns to the pool for reuse. The audit trail of what it did is kept.',
+                $record->hostname,
+                $record->ipv4_address ?? 'its address',
+            ))
+            ->action(function (Device $record, AuditRecorder $audit) {
+                // Recorded before the row goes, so the entry can carry what was
+                // deleted. Afterwards there is nothing left to describe it.
+                $audit->record(AuditAction::RecordDeleted, $record, [
+                    'before' => [
+                        'hostname' => $record->hostname,
+                        'ipv4_address' => $record->ipv4_address,
+                        'status' => $record->status->value,
+                        'revoked_at' => $record->revoked_at?->toIso8601String(),
+                    ],
+                ]);
+
+                $record->delete();
+
+                Notification::make()->title('Device deleted')->success()->send();
+            });
     }
 
     /**

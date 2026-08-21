@@ -246,6 +246,18 @@ affected.
 Removing their account on the server is still worth doing, but it is no longer
 what stands between them and the machine — they can no longer reach it at all.
 
+A revoked device can then be deleted outright, which an admin may do from the
+same list. Deleting removes the record and releases the address back to the
+pool; revoking alone keeps both, so that the address is never handed to a
+different machine while former peers might still have it cached. Deletion is
+therefore worth leaving until you are sure that machine is gone for good. The
+audit trail of what the device did is kept either way.
+
+Enrollment tokens can be deleted the same way once they are spent — revoked,
+expired, or out of uses. A token that could still be used is not deletable,
+because an agent may be holding the plaintext and the record is the only
+account of what it was issued for.
+
 This is the main operational advantage over distributing SSH keys directly:
 revocation is one action in one place, rather than an audit of every
 `authorized_keys` file on every machine.

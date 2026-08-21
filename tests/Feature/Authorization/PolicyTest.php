@@ -80,12 +80,33 @@ it('restricts system settings to admins', function () {
 it('lets operators approve and revoke devices but only admins delete them', function () {
     $operator = User::factory()->operator()->create();
     $admin = User::factory()->admin()->create();
-    $device = Device::factory()->create();
 
-    expect($operator->can('approve', $device))->toBeTrue()
-        ->and($operator->can('revoke', $device))->toBeTrue()
-        ->and($operator->can('delete', $device))->toBeFalse()
-        ->and($admin->can('delete', $device))->toBeTrue();
+    // Deletion needs two things: the admin role, and a device that is finished
+    // with. Revocation is what establishes the second.
+    $revoked = Device::factory()->revoked()->create();
+
+    expect($operator->can('approve', $revoked))->toBeTrue()
+        ->and($operator->can('revoke', $revoked))->toBeTrue()
+        ->and($operator->can('delete', $revoked))->toBeFalse()
+        ->and($admin->can('delete', $revoked))->toBeTrue();
+});
+
+it('will not delete a device that has not been revoked, even for an admin', function () {
+    // Deleting releases the address. Reissuing a live device's address would
+    // hand it to a different machine while its peers still hold the old one.
+    $admin = User::factory()->admin()->create();
+
+    expect($admin->can('delete', Device::factory()->create()))->toBeFalse()
+        ->and($admin->can('delete', Device::factory()->pending()->create()))->toBeFalse()
+        ->and($admin->can('delete', Device::factory()->suspended()->create()))->toBeFalse();
+});
+
+it('allows an enrollment token to be deleted only once it is spent', function () {
+    $admin = User::factory()->admin()->create();
+
+    expect($admin->can('delete', EnrollmentToken::factory()->create()))->toBeFalse()
+        ->and($admin->can('delete', EnrollmentToken::factory()->create(['revoked_at' => now()])))->toBeTrue()
+        ->and($admin->can('delete', EnrollmentToken::factory()->create(['expires_at' => now()->subDay()])))->toBeTrue();
 });
 
 it('forbids editing an enrollment token after it is minted', function () {
