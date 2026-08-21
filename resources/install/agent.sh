@@ -210,7 +210,13 @@ UNIT
 
     if command -v systemctl >/dev/null 2>&1; then
         systemctl daemon-reload
-        systemctl enable --now hyperlocal-agent
+        systemctl enable hyperlocal-agent
+
+        # restart, not `enable --now`. The latter starts a stopped unit and
+        # leaves a running one alone, so upgrading in place would swap the
+        # binary on disk while the old process kept running — an upgrade that
+        # silently does nothing. restart covers both cases.
+        systemctl restart hyperlocal-agent
     else
         warn "systemctl not found. Start the agent yourself with:"
         echo "      $BIN run --apply --state-dir $STATE_DIR"
