@@ -64,6 +64,10 @@ type Agent struct {
 
 	// lastDirectProbe is when direct paths were last given a fresh try.
 	lastDirectProbe time.Time
+
+	// loggedEndpoints is the endpoint last reported for each peer, so the
+	// choice is logged when it actually changes.
+	loggedEndpoints map[string]string
 }
 
 // directRetryInterval is how often a relayed peer is re-tested for a direct
@@ -103,12 +107,13 @@ func New(store *state.Store, opts Options) (*Agent, error) {
 	}
 
 	return &Agent{
-		store:       store,
-		state:       loaded,
-		options:     opts,
-		log:         opts.Logger,
-		directGrace: map[string]bool{},
-		relayed:     map[string]bool{},
+		store:           store,
+		state:           loaded,
+		options:         opts,
+		log:             opts.Logger,
+		directGrace:     map[string]bool{},
+		relayed:         map[string]bool{},
+		loggedEndpoints: map[string]string{},
 	}, nil
 }
 
@@ -411,18 +416,7 @@ func (a *Agent) syncPeerMap(ctx context.Context, client *api.Client) error {
 
 	cfg := wgconf.FromPeerMap(peerMap, a.state.PrivateKey, a.options.ListenPort, relayEndpoints, a.localNetworks())
 
-	// Logged under the same gate as the map itself, so a steady state stays
-	// quiet. Which endpoint was picked, and why, is otherwise only visible by
-	// inferring it from wg(8) transfer counters.
-	if changed {
-		for _, peer := range cfg.Peers {
-			a.log.Info("peer endpoint",
-				"peer", peer.PublicKey,
-				"endpoint", orNone(peer.Endpoint),
-				"via", peer.Via,
-			)
-		}
-	}
+	a.logEndpoints(cfg.Peers)
 
 	applyErr := a.options.Applier.Apply(ctx, cfg, wgconf.Addresses{
 		IPv4:     peerMap.Self.Addresses.IPv4,
@@ -698,6 +692,29 @@ func newIdempotencyKey() string {
 // Loopback and the tunnel interface itself are skipped: neither is useful to a
 // peer trying to reach us, and advertising the tunnel address would invite a
 // routing loop.
+// logEndpoints reports each peer's endpoint the first time it is seen and
+// whenever it changes.
+//
+// Gating this on the peer map revision — the first attempt — meant the line
+// never appeared in a steady state, which is exactly when someone is trying to
+// find out what was chosen. Restarting did not help either, because the applied
+// revision is persisted across restarts.
+func (a *Agent) logEndpoints(peers []wgconf.Peer) {
+	for _, peer := range peers {
+		if a.loggedEndpoints[peer.PublicKey] == peer.Endpoint {
+			continue
+		}
+
+		a.loggedEndpoints[peer.PublicKey] = peer.Endpoint
+
+		a.log.Info("peer endpoint",
+			"peer", peer.PublicKey,
+			"endpoint", orNone(peer.Endpoint),
+			"via", peer.Via,
+		)
+	}
+}
+
 // orNone labels an absent endpoint, which means no address was advertised at
 // all and WireGuard can only wait to be contacted.
 func orNone(endpoint string) string {

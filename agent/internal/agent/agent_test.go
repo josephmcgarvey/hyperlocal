@@ -331,3 +331,49 @@ func TestSyncRequiresEnrolment(t *testing.T) {
 		t.Error("expected an error syncing an unenrolled device")
 	}
 }
+
+// A steady-state agent must still be able to say which endpoint it chose. The
+// line was gated on the peer map revision at first, so it never appeared once
+// things settled — and restarting did not help, because the applied revision is
+// persisted. It now fires on a change of endpoint instead.
+func TestEndpointIsLoggedOnFirstSyncAndWhenItChanges(t *testing.T) {
+	var logged []string
+
+	handler := slog.NewTextHandler(&captureWriter{lines: &logged}, &slog.HandlerOptions{Level: slog.LevelInfo})
+
+	a := &Agent{
+		log:             slog.New(handler),
+		loggedEndpoints: map[string]string{},
+	}
+
+	peers := []wgconf.Peer{{PublicKey: "AAAA", Endpoint: "192.168.1.50:41641", Via: "same-subnet"}}
+
+	a.logEndpoints(peers)
+	if len(logged) != 1 {
+		t.Fatalf("first sync logged %d lines, want 1", len(logged))
+	}
+
+	// An unchanged endpoint must not repeat every poll.
+	a.logEndpoints(peers)
+	if len(logged) != 1 {
+		t.Errorf("unchanged endpoint logged again: %d lines", len(logged))
+	}
+
+	// A change must be reported.
+	a.logEndpoints([]wgconf.Peer{{PublicKey: "AAAA", Endpoint: "203.0.113.9:41641", Via: "priority"}})
+	if len(logged) != 2 {
+		t.Errorf("changed endpoint logged %d lines, want 2", len(logged))
+	}
+
+	if !strings.Contains(logged[0], "same-subnet") {
+		t.Errorf("first line does not say why: %q", logged[0])
+	}
+}
+
+type captureWriter struct{ lines *[]string }
+
+func (w *captureWriter) Write(p []byte) (int, error) {
+	*w.lines = append(*w.lines, string(p))
+
+	return len(p), nil
+}
