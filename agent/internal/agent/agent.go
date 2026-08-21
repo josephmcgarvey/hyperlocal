@@ -729,27 +729,13 @@ func orNone(endpoint string) string {
 // whose endpoint falls inside one of them can be reached over the LAN, which
 // wgconf.bestEndpoint prefers to a public address the router may not hairpin.
 //
-// The tunnel interface is excluded deliberately. Its subnet contains every
-// peer's tunnel address, and treating those as locally reachable would set a
-// peer's endpoint to an address only reachable through the tunnel being
-// configured.
+// Container and hypervisor bridges are excluded along with the tunnel itself —
+// see usableInterfaces. Docker gives every host the same default ranges, so
+// including them made unrelated machines look like neighbours.
 func (a *Agent) localNetworks() []*net.IPNet {
-	interfaces, err := net.Interfaces()
-	if err != nil {
-		return nil
-	}
-
 	networks := []*net.IPNet{}
 
-	for _, iface := range interfaces {
-		if iface.Flags&net.FlagUp == 0 || iface.Flags&net.FlagLoopback != 0 {
-			continue
-		}
-
-		if iface.Name == a.options.Interface {
-			continue
-		}
-
+	for _, iface := range usableInterfaces(a.options.Interface) {
 		addresses, err := iface.Addrs()
 		if err != nil {
 			continue
@@ -769,22 +755,9 @@ func (a *Agent) localNetworks() []*net.IPNet {
 }
 
 func (a *Agent) localEndpoints() []api.Endpoint {
-	interfaces, err := net.Interfaces()
-	if err != nil {
-		return nil
-	}
-
 	endpoints := []api.Endpoint{}
 
-	for _, iface := range interfaces {
-		if iface.Flags&net.FlagUp == 0 || iface.Flags&net.FlagLoopback != 0 {
-			continue
-		}
-
-		if iface.Name == a.options.Interface {
-			continue
-		}
-
+	for _, iface := range usableInterfaces(a.options.Interface) {
 		addresses, err := iface.Addrs()
 		if err != nil {
 			continue
