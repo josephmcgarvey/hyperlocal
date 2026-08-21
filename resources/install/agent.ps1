@@ -64,6 +64,19 @@ if (-not (Get-Command wg.exe -ErrorAction SilentlyContinue)) {
 # The binary
 # ---------------------------------------------------------------------------
 
+# Windows holds a lock on a running executable, so an upgrade cannot simply
+# write over it — the download fails with a file-in-use error partway through.
+# Anything already running is stopped first. Linux needs no equivalent: writing
+# a new inode leaves the running process on the old one.
+
+if (Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue) {
+    Say 'Stopping the running agent'
+    Stop-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
+}
+
+Get-Process -Name 'hyperlocal-agent' -ErrorAction SilentlyContinue |
+    Stop-Process -Force -ErrorAction SilentlyContinue
+
 Say "Downloading the agent from $Server"
 
 New-Item -ItemType Directory -Force -Path $InstallDir | Out-Null
