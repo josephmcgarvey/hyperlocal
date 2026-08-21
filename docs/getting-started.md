@@ -429,13 +429,20 @@ using the following values.
 |---|---|---|
 | Name | `Home` | A label for your own reference; any value is acceptable |
 | Slug | `home` | Used internally and in the API; use lowercase letters and hyphens only |
-| IPv4 pool | `100.100.0.0/24` | The range from which machine addresses are allocated |
+| IPv4 pool | `10.99.0.0/24` | The range from which machine addresses are allocated |
 | Credential lifetime | `180` | The number of days before a device must renew its key |
 
-The suggested pool `100.100.0.0/24` provides 254 usable addresses, from
-`100.100.0.1` to `100.100.0.254`. This range is reserved for carrier-grade NAT
-and is therefore very unlikely to conflict with the addresses used by your home
-or office network.
+The suggested pool `10.99.0.0/24` provides 254 usable addresses, from
+`10.99.0.1` to `10.99.0.254`. It is chosen to avoid three ranges that are
+commonly already in use on exactly the machines this runs on: Tailscale claims
+all of `100.64.0.0/10`, Docker allocates from `172.16.0.0/12`, and home routers
+almost always use `192.168.0.0/16` or the low end of `10.0.0.0/8`.
+
+> **Do not use `100.64.0.0/10` if any machine runs Tailscale.** Tailscale
+> installs a firewall rule that drops packets sourced from that range arriving
+> on any interface but its own, so your tunnel will handshake and then carry
+> nothing. The traffic is discarded before it reaches the service you are
+> connecting to, which looks exactly like a firewall problem on the far end.
 
 Leave **Approve devices automatically** disabled. When it is disabled, each
 machine that enrols must be approved by you before it receives any configuration,

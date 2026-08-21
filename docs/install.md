@@ -170,6 +170,19 @@ Install the WireGuard userspace tools first.
 sudo apt install wireguard-tools      # or dnf, or pacman
 ```
 
+### If the tunnel handshakes but carries nothing
+
+Check the network's address pool against what else runs on these machines.
+Tailscale installs a firewall rule dropping packets sourced from
+`100.64.0.0/10` that arrive on any interface other than its own, so a pool
+inside that range produces a tunnel which handshakes and then passes no
+traffic. Packets reach the interface — `tcpdump` sees them — and are discarded
+before the service they were addressed to, which is indistinguishable from the
+far end refusing them.
+
+Use a pool outside `100.64.0.0/10` when any machine runs Tailscale, or remove
+Tailscale from those machines.
+
 ### If the agent cannot receive
 
 The agent listens on UDP **51827**. Two things commonly take a port out from
