@@ -96,7 +96,7 @@ class ActivateDevice extends Page
                                 ->when($get('network_id'), fn ($q, $id) => $q->where('network_id', $id))
                                 ->pluck('name', 'slug'))
                             ->helperText('Your ACL rules match on these. A machine cannot choose its own.'),
-                    ])->columns(2),
+                    ])->columns(1),
             ])
             ->statePath('data');
     }

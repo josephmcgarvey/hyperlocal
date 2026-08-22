@@ -58,7 +58,7 @@ class EnrollmentTokenResource extends Resource
                     TagsInput::make('tags')
                         ->label('Device tags')
                         ->helperText('Applied to whatever enrols with this token. Tags drive ACL policy, so they come from here rather than from the agent.'),
-                ])->columns(2),
+                ])->columns(1),
 
             Section::make('Terms')->schema([
                 DateTimePicker::make('expires_at')
@@ -77,7 +77,7 @@ class EnrollmentTokenResource extends Resource
                     ->maxValue(1000)
                     ->visible(fn (Get $get) => (bool) $get('reusable'))
                     ->helperText('Leave blank for unlimited uses until expiry.'),
-            ])->columns(3),
+            ])->columns(1),
         ]);
     }
 

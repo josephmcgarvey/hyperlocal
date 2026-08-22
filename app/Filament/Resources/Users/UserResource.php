@@ -12,6 +12,7 @@ use Filament\Actions\EditAction;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Resources\Resource;
+use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
@@ -35,29 +36,33 @@ class UserResource extends Resource
     public static function form(Schema $schema): Schema
     {
         return $schema->components([
-            TextInput::make('name')->required()->maxLength(255),
+            Section::make('Operator')
+                ->description('Somebody who administers this network. People who only need to reach a machine over the tunnel need a device, not an account here.')
+                ->schema([
+                    TextInput::make('name')->required()->maxLength(255),
 
-            TextInput::make('email')
-                ->email()
-                ->required()
-                ->maxLength(255)
-                ->unique(ignoreRecord: true),
+                    TextInput::make('email')
+                        ->email()
+                        ->required()
+                        ->maxLength(255)
+                        ->unique(ignoreRecord: true),
 
-            Select::make('role')
-                ->options(UserRole::class)
-                ->required()
-                ->default(UserRole::Operator)
-                ->helperText('Viewers read only. Operators run the network. Admins also manage settings and operators.'),
+                    Select::make('role')
+                        ->options(UserRole::class)
+                        ->required()
+                        ->default(UserRole::Operator)
+                        ->helperText('Viewers read only. Operators run the network. Admins also manage settings and operators.'),
 
-            TextInput::make('password')
-                ->password()
-                ->revealable()
-                ->dehydrateStateUsing(fn (?string $state) => filled($state) ? Hash::make($state) : null)
-                ->dehydrated(fn (?string $state) => filled($state))
-                ->required(fn (string $operation) => $operation === 'create')
-                ->minLength(12)
-                ->helperText('Leave blank to keep the current password.'),
-        ])->columns(2);
+                    TextInput::make('password')
+                        ->password()
+                        ->revealable()
+                        ->dehydrateStateUsing(fn (?string $state) => filled($state) ? Hash::make($state) : null)
+                        ->dehydrated(fn (?string $state) => filled($state))
+                        ->required(fn (string $operation) => $operation === 'create')
+                        ->minLength(12)
+                        ->helperText('Leave blank to keep the current password.'),
+                ])->columns(1),
+        ])->columns(1);
     }
 
     public static function table(Table $table): Table

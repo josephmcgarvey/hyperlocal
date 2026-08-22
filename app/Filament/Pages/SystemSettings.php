@@ -99,7 +99,7 @@ class SystemSettings extends Page
                                     ? 'A secret is stored. Leave blank to keep it. Devices never receive this — each gets a token derived from it.'
                                     : 'No secret stored yet. Devices never receive it directly.'
                             ),
-                    ])->columns(2),
+                    ])->columns(1),
 
                 Section::make('Agents')->schema([
                     TextInput::make('agent.minimum_version')
@@ -130,7 +130,7 @@ class SystemSettings extends Page
                                 ? 'A token is stored. Leave blank to keep it. Devices never receive it — the panel resolves downloads for them.'
                                 : 'A read-only token for the repository above. Needed only because it is private.'
                         ),
-                ])->columns(2),
+                ])->columns(1),
             ])
             ->statePath('data');
     }

@@ -55,7 +55,7 @@ class NetworkResource extends Resource
                     ->alphaDash()
                     ->unique(ignoreRecord: true)
                     ->helperText('Used in ACL selectors and the API. Changing it breaks existing references.'),
-            ])->columns(2),
+            ])->columns(1),
 
             Section::make('Address pools')
                 ->description('Devices are assigned stable addresses from these ranges. Narrowing a pool does not move devices that already hold an address outside it.')
@@ -72,7 +72,7 @@ class NetworkResource extends Resource
                         ->rule(new CidrBlock(6))
                         ->placeholder('fd7a:115c:a1e0::/48')
                         ->helperText('Optional. Leave blank for IPv4 only.'),
-                ])->columns(2),
+                ])->columns(1),
 
             Section::make('Policy')->schema([
                 TextInput::make('key_rotation_days')
@@ -87,7 +87,7 @@ class NetworkResource extends Resource
                 Toggle::make('auto_approve_devices')
                     ->label('Approve devices automatically')
                     ->helperText('Leave off to review each device before it joins the network.'),
-            ])->columns(2),
+            ])->columns(1),
 
             Section::make('Relay')
                 ->description('A fallback for devices that cannot reach each other directly, such as a machine behind carrier-grade NAT. Traffic stays end-to-end encrypted; the relay only forwards it.')
@@ -101,7 +101,7 @@ class NetworkResource extends Resource
                         ->placeholder('relay.example.com:3478')
                         ->maxLength(255)
                         ->helperText('Leave blank to use the relay configured in system settings.'),
-                ])->columns(2)->collapsed(),
+                ])->columns(1)->collapsed(),
 
             Section::make('DNS')->schema([
                 TagsInput::make('dns_settings.search_domains')
@@ -111,7 +111,7 @@ class NetworkResource extends Resource
                 TagsInput::make('dns_settings.nameservers')
                     ->label('Nameservers')
                     ->placeholder('100.100.0.1'),
-            ])->columns(2)->collapsed(),
+            ])->columns(1)->collapsed(),
         ]);
     }
 

@@ -13,6 +13,7 @@ use Filament\Actions\EditAction;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Resources\Resource;
+use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
@@ -36,36 +37,40 @@ class GroupResource extends Resource
     public static function form(Schema $schema): Schema
     {
         return $schema->components([
-            Select::make('network_id')
-                ->label('Network')
-                ->relationship('network', 'name')
-                ->required()
-                ->preload()
-                ->searchable(),
+            Section::make('Group')
+                ->description('A named set of devices. ACL rules refer to a group as group:<slug>, so one rule can cover everything in it.')
+                ->schema([
+                    Select::make('network_id')
+                        ->label('Network')
+                        ->relationship('network', 'name')
+                        ->required()
+                        ->preload()
+                        ->searchable(),
 
-            TextInput::make('name')
-                ->required()
-                ->maxLength(255)
-                ->live(onBlur: true)
-                ->afterStateUpdated(fn ($state, $set, $operation) => $operation === 'create'
-                    ? $set('slug', Str::slug((string) $state))
-                    : null),
+                    TextInput::make('name')
+                        ->required()
+                        ->maxLength(255)
+                        ->live(onBlur: true)
+                        ->afterStateUpdated(fn ($state, $set, $operation) => $operation === 'create'
+                            ? $set('slug', Str::slug((string) $state))
+                            : null),
 
-            TextInput::make('slug')
-                ->required()
-                ->alphaDash()
-                ->maxLength(255)
-                ->helperText('Referenced by ACL rules as group:<slug>.'),
+                    TextInput::make('slug')
+                        ->required()
+                        ->alphaDash()
+                        ->maxLength(255)
+                        ->helperText('Referenced by ACL rules as group:<slug>.'),
 
-            TextInput::make('description')->maxLength(255),
+                    TextInput::make('description')->maxLength(255),
 
-            Select::make('devices')
-                ->relationship('devices', 'hostname')
-                ->multiple()
-                ->preload()
-                ->searchable()
-                ->columnSpanFull(),
-        ])->columns(2);
+                    Select::make('devices')
+                        ->relationship('devices', 'hostname')
+                        ->multiple()
+                        ->preload()
+                        ->searchable()
+                        ->columnSpanFull(),
+                ])->columns(1),
+        ])->columns(1);
     }
 
     public static function table(Table $table): Table

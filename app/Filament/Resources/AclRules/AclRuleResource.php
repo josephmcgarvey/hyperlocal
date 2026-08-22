@@ -66,7 +66,7 @@ class AclRuleResource extends Resource
                         ->default(AclAction::Allow),
 
                     Toggle::make('enabled')->default(true),
-                ])->columns(4),
+                ])->columns(1),
 
             Section::make('Selectors')
                 ->description('Use tag:<slug>, group:<slug>, device:<id>, or * for anything.')
@@ -84,7 +84,7 @@ class AclRuleResource extends Resource
                         ->nestedRecursiveRules([
                             fn (Get $get) => new AclSelector($get('network_id')),
                         ]),
-                ])->columns(2),
+                ])->columns(1),
 
             Section::make('Ports')->schema([
                 Select::make('protocol')
@@ -101,7 +101,7 @@ class AclRuleResource extends Resource
                 TextInput::make('comment')
                     ->maxLength(255)
                     ->helperText('Why this rule exists.'),
-            ])->columns(3),
+            ])->columns(1),
         ]);
     }
 

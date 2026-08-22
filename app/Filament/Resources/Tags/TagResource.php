@@ -13,6 +13,7 @@ use Filament\Actions\EditAction;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Resources\Resource;
+use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
@@ -36,29 +37,33 @@ class TagResource extends Resource
     public static function form(Schema $schema): Schema
     {
         return $schema->components([
-            Select::make('network_id')
-                ->label('Network')
-                ->relationship('network', 'name')
-                ->required()
-                ->preload()
-                ->searchable(),
+            Section::make('Tag')
+                ->description('A label applied to devices by the token or activation that enrolled them. ACL rules refer to a tag as tag:<slug>.')
+                ->schema([
+                    Select::make('network_id')
+                        ->label('Network')
+                        ->relationship('network', 'name')
+                        ->required()
+                        ->preload()
+                        ->searchable(),
 
-            TextInput::make('name')
-                ->required()
-                ->maxLength(255)
-                ->live(onBlur: true)
-                ->afterStateUpdated(fn ($state, $set, $operation) => $operation === 'create'
-                    ? $set('slug', Str::slug((string) $state))
-                    : null),
+                    TextInput::make('name')
+                        ->required()
+                        ->maxLength(255)
+                        ->live(onBlur: true)
+                        ->afterStateUpdated(fn ($state, $set, $operation) => $operation === 'create'
+                            ? $set('slug', Str::slug((string) $state))
+                            : null),
 
-            TextInput::make('slug')
-                ->required()
-                ->alphaDash()
-                ->maxLength(255)
-                ->helperText('Referenced by ACL rules as tag:<slug>.'),
+                    TextInput::make('slug')
+                        ->required()
+                        ->alphaDash()
+                        ->maxLength(255)
+                        ->helperText('Referenced by ACL rules as tag:<slug>.'),
 
-            TextInput::make('description')->maxLength(255),
-        ])->columns(2);
+                    TextInput::make('description')->maxLength(255),
+                ])->columns(1),
+        ])->columns(1);
     }
 
     public static function table(Table $table): Table

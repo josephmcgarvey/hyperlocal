@@ -82,7 +82,7 @@ class DeviceResource extends Resource
                     // panel cannot be the lax way in.
                     ->rule(new SshUsername)
                     ->helperText('Used to build the copyable SSH and tmux commands.'),
-            ])->columns(2),
+            ])->columns(1),
 
             Section::make('Membership')->schema([
                 Select::make('tags')
