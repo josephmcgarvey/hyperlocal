@@ -53,9 +53,9 @@ unaffected.
 
 ### The private addresses
 
-Each machine is assigned a permanent private address, such as `100.100.0.3`.
+Each machine is assigned a permanent private address, such as `10.99.0.3`.
 These addresses exist only within your network. Once installation is complete,
-the command `ssh you@100.100.0.3` connects to that machine whether it is in the
+the command `ssh you@10.99.0.3` connects to that machine whether it is in the
 next room or in another country.
 
 ### Terminology
@@ -513,356 +513,160 @@ it to join.
 
 ---
 
-# Part 3 — Client machines
+# Part 3 — Add your machines
 
-## Build the agent binaries
+Adding a machine takes one command. The control plane serves an installer with
+its own address already substituted in, so the machine needs no prior
+configuration and nothing has to be copied onto it.
 
-**Perform these steps on:** the control plane server.
+## Before you start
 
-Each client machine requires the agent binary compiled for its operating system
-and processor architecture. Build all of them once, on the server.
+**Perform this step in:** the admin panel.
+
+The installer downloads the agent from your control plane, so the control plane
+needs to know where the builds are published. Go to **Administration → System
+settings → Agents** and set the release repository and a read-only access token
+for it. Leave the release tag blank to track the newest build.
+
+The token stays on the control plane. It resolves each download on the device's
+behalf, so no machine ever holds a credential for your repository.
+
+Confirm it works before touching a machine. A `302` is what you want; a `424`
+means the setting is missing or the token cannot see the repository, and the
+response body says which.
 
 ```bash
-cd /var/www/hyperlocal-control/agent
+curl -s -o /dev/null -w "%{http_code}\n" \
+  https://hyperlocal.yourdomain.com/agent/download/linux-amd64
+```
 
-sudo apt install -y golang-go
-go version          # 1.22 or newer is required
+## Run the installer
 
+**Perform this step on:** each machine you are adding.
+
+```bash
+curl -fsSL https://hyperlocal.yourdomain.com/install.sh | sudo sh
+```
+
+```powershell
+# Windows, from an elevated PowerShell
+irm https://hyperlocal.yourdomain.com/install.ps1 | iex
+```
+
+The installer works out which build the machine needs, installs WireGuard if it
+is missing, downloads the agent, registers a service so it survives a reboot,
+and opens the tunnel port in the host firewall when one is active. On macOS it
+also adds the packet-filter anchor the agent's rules load into.
+
+Re-running it on a machine that has already joined upgrades in place, keeping
+that device's identity, address and keys.
+
+## Approve the code it shows you
+
+**Perform this step in:** the admin panel.
+
+The machine prints a short code and waits.
+
+```
+To add this machine, open:
+
+    https://hyperlocal.yourdomain.com/activate
+
+and enter this code:
+
+    UYTU-9W7Y
+
+Waiting for approval — this code expires in 15 minutes.
+```
+
+Open that page, type the code, and choose the network and tags the machine joins
+with. It connects within a few seconds.
+
+The code uses an alphabet with no characters that look alike, so it survives
+being read aloud to somebody sitting at the machine. Because you choose the tags
+at approval, a machine still cannot place itself into a policy group.
+
+> **Approve only a machine you are expecting.** An activation request is
+> unauthenticated — that is what lets a machine with no credential ask to join —
+> so the hostname and operating system shown are what that machine claimed, not
+> anything verified.
+
+## Machines with nobody at a keyboard
+
+**Perform this step in:** the admin panel, then on the machine.
+
+For an unattended install, create an enrollment token under **Network →
+Enrollment tokens** and pass it instead. The machine joins without waiting.
+
+```bash
+curl -fsSL https://hyperlocal.yourdomain.com/install.sh | sudo sh -s -- --token hl_YOURTOKEN
+```
+
+```powershell
+$env:HYPERLOCAL_TOKEN = 'hl_YOURTOKEN'; irm https://hyperlocal.yourdomain.com/install.ps1 | iex
+```
+
+A token carries the tags it was created with, so a machine using one joins the
+policy group you chose in advance. Its value is shown once and cannot be
+retrieved afterwards.
+
+## Devices that cannot run the agent
+
+**Perform this step in:** the admin panel.
+
+A tablet, a phone or a router speaks WireGuard but has nowhere to put a daemon.
+Go to **Network → Add a device by QR code**, choose the network and tags, and
+scan the code with the WireGuard app.
+
+The key pair is generated in your browser and only the public half is sent, so
+the control plane holds nothing that could build a tunnel.
+
+Such a device is an ordinary peer — it appears in the other machines' peer maps,
+which is what makes their firewalls grant it. What it does not get is what the
+agent provides: the configuration is a snapshot, so export again after a policy
+change, and nothing on the device enforces the outbound half of a rule. See
+[`install.md`](install.md) for the full comparison.
+
+## Building the agent yourself
+
+**Perform this step on:** any machine with Go 1.22 or newer.
+
+Only if you would rather not use a published build. The installer downloads one
+by default.
+
+```bash
+cd agent
 make release
 ls ../dist/
 ```
 
-That produces a binary for every supported platform in
-`/var/www/hyperlocal-control/dist/`. Copy the appropriate one to each machine,
-as described in the sections that follow.
+That produces a binary for every supported platform. `install.sh` accepts
+`--binary` to point at one of them.
 
-The correct file for each platform is listed below.
-
-| Target machine | File |
-|---|---|
-| Linux, Intel or AMD processor | `hyperlocal-agent-linux-amd64` |
-| Linux, ARM processor, including Raspberry Pi | `hyperlocal-agent-linux-arm64` |
-| macOS, Apple Silicon | `hyperlocal-agent-darwin-arm64` |
-| macOS, Intel processor | `hyperlocal-agent-darwin-amd64` |
-| Windows, Intel or AMD processor | `hyperlocal-agent-windows-amd64.exe` |
-
-> **The agent is a command-line program, not a graphical installer.** It is
-> operated from a terminal. On Windows in particular, double-clicking the
-> executable opens a console window, prints usage information and closes again,
-> because the program has nothing to do without arguments. Nothing is broken when
-> this happens. Run it from a terminal as shown below.
-
-## Linux
-
-**Perform these steps on:** each Linux client machine.
-
-### 1. Install WireGuard
-
-Install the WireGuard userspace tools. The kernel module itself is included in
-all currently supported Linux distributions.
-
-```bash
-sudo apt install -y wireguard-tools
-```
-
-If the machine runs a host firewall, permit inbound UDP 51827 as well. A router
-port forward alone is not enough: the packet reaches the machine and is then
-dropped by the host, which looks identical to the forward not working.
-
-```bash
-sudo ufw status                  # skip the next line if this reports inactive
-sudo ufw allow 51827/udp
-```
-
-### 2. Copy the agent onto the machine
-
-Run this command on the client machine to fetch the binary from the control plane
-server. Substitute `-arm64` for `-amd64` if the machine is a Raspberry Pi or
-another ARM server.
-
-```bash
-scp you@hyperlocal.yourdomain.com:/var/www/hyperlocal-control/dist/hyperlocal-agent-linux-amd64 .
-chmod +x hyperlocal-agent-linux-amd64
-```
-
-### 3. Enrol the machine and install the binary
-
-Enrol the machine using the token you created in Part 2, then install the binary
-to a permanent location.
-
-```bash
-sudo ./hyperlocal-agent-linux-amd64 enroll \
-  --server https://hyperlocal.yourdomain.com \
-  --token hl_paste-your-token-here \
-  --ssh-user $USER \
-  --state-dir /var/lib/hyperlocal-agent
-
-sudo install -m 0755 hyperlocal-agent-linux-amd64 /usr/local/bin/hyperlocal-agent
-```
-
-The command prints the private address that has been allocated to this machine,
-together with the status `pending`. The machine is now registered but will not
-receive any configuration until you approve it, which you will do at the end of
-this part.
-
-### 4. Run the agent continuously
-
-Create a systemd service unit so that the agent starts at boot and is restarted
-if it stops.
-
-```bash
-sudo nano /etc/systemd/system/hyperlocal-agent.service
-```
-
-```ini
-[Unit]
-Description=Hyperlocal agent
-After=network-online.target
-Wants=network-online.target
-
-[Service]
-Type=simple
-ExecStart=/usr/local/bin/hyperlocal-agent run --apply --interval 1m
-Restart=always
-RestartSec=5
-AmbientCapabilities=CAP_NET_ADMIN
-
-[Install]
-WantedBy=multi-user.target
-```
-
-```bash
-sudo systemctl daemon-reload
-sudo systemctl enable --now hyperlocal-agent
-```
-
-The `--apply` option is what instructs the agent to configure the machine. If it
-is omitted, the agent prints the configuration that it would install but makes no
-changes, which is useful for inspection but establishes no connectivity.
-
-## macOS
-
-**Perform these steps on:** each macOS client machine.
-
-### 1. Install WireGuard
-
-macOS does not include a WireGuard kernel module, so the userspace implementation
-is required in addition to the tools. Both are available through
-[Homebrew](https://brew.sh).
-
-```bash
-brew install wireguard-tools wireguard-go
-```
-
-### 2. Enable the firewall anchor
-
-The macOS packet filter consults the agent's rules only if the main ruleset
-references the anchor into which those rules are loaded. Open the packet filter
-configuration.
-
-```bash
-sudo nano /etc/pf.conf
-```
-
-Add the following two lines at the end of the file.
-
-```
-anchor "hyperlocal"
-load anchor "hyperlocal" from "/etc/pf.anchors/hyperlocal"
-```
-
-Then reload the configuration and enable the packet filter.
-
-```bash
-sudo pfctl -f /etc/pf.conf -e
-```
-
-If you omit this step, the tunnel will still be established and traffic will
-flow, but the protocol and port restrictions defined in your policy will not be
-enforced on this machine.
-
-### 3. Copy the agent onto the machine and enrol it
-
-Substitute `-amd64` for `-arm64` if the machine has an Intel processor.
-
-```bash
-scp you@hyperlocal.yourdomain.com:/var/www/hyperlocal-control/dist/hyperlocal-agent-darwin-arm64 .
-chmod +x hyperlocal-agent-darwin-arm64
-sudo install -m 0755 hyperlocal-agent-darwin-arm64 /usr/local/bin/hyperlocal-agent
-
-sudo hyperlocal-agent enroll \
-  --server https://hyperlocal.yourdomain.com \
-  --token hl_paste-your-token-here \
-  --ssh-user $USER
-```
-
-### 4. Run the agent at startup
-
-Create a launchd daemon definition.
-
-```bash
-sudo nano /Library/LaunchDaemons/com.mcgstrategic.hyperlocal-agent.plist
-```
-
-```xml
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-    <key>Label</key>
-    <string>com.mcgstrategic.hyperlocal-agent</string>
-    <key>ProgramArguments</key>
-    <array>
-        <string>/usr/local/bin/hyperlocal-agent</string>
-        <string>run</string>
-        <string>--apply</string>
-        <string>--interval</string>
-        <string>1m</string>
-    </array>
-    <key>RunAtLoad</key><true/>
-    <key>KeepAlive</key><true/>
-    <key>UserName</key><string>root</string>
-    <key>StandardOutPath</key><string>/var/log/hyperlocal-agent.log</string>
-    <key>StandardErrorPath</key><string>/var/log/hyperlocal-agent.log</string>
-</dict>
-</plist>
-```
-
-```bash
-sudo launchctl load -w /Library/LaunchDaemons/com.mcgstrategic.hyperlocal-agent.plist
-```
-
-The daemon runs as `root` because creating a utun device and loading packet
-filter rules both require administrative privileges.
-
-## Windows
-
-**Perform these steps on:** each Windows client machine, in an elevated
-PowerShell prompt.
-
-### 1. Install WireGuard
-
-Download and run the installer from
-[wireguard.com/install](https://www.wireguard.com/install/). This package
-provides the signed kernel driver together with the `wireguard.exe` and `wg.exe`
-programs, both of which the agent invokes.
-
-### 2. Add WireGuard to the system path
-
-Open PowerShell **as Administrator** and run the following.
-
-```powershell
-$wg = 'C:\Program Files\WireGuard'
-[Environment]::SetEnvironmentVariable(
-    'Path',
-    [Environment]::GetEnvironmentVariable('Path', 'Machine') + ";$wg",
-    'Machine'
-)
-```
-
-Close the PowerShell window and open a new one as Administrator, then confirm
-that the change has taken effect.
-
-```powershell
-wg version
-```
-
-### 3. Copy the agent onto the machine
-
-Create the installation directory, then copy
-`hyperlocal-agent-windows-amd64.exe` from the server's `dist/` folder to
-`C:\Program Files\Hyperlocal Agent\hyperlocal-agent.exe`.
-
-```powershell
-New-Item -ItemType Directory -Force -Path 'C:\Program Files\Hyperlocal Agent'
-```
-
-If Windows reports that the file is blocked because it was downloaded from the
-internet, run `Unblock-File .\hyperlocal-agent.exe` before continuing.
-
-### 4. Enrol the machine
-
-```powershell
-cd 'C:\Program Files\Hyperlocal Agent'
-
-.\hyperlocal-agent.exe enroll `
-    --server https://hyperlocal.yourdomain.com `
-    --token hl_paste-your-token-here `
-    --ssh-user $env:USERNAME
-```
-
-### 5. Run the agent at startup
-
-Register a scheduled task that runs the agent as the `SYSTEM` account at startup
-and restarts it if it fails.
-
-```powershell
-$exe = 'C:\Program Files\Hyperlocal Agent\hyperlocal-agent.exe'
-$args = 'run --apply --interval 1m'
-
-$action = New-ScheduledTaskAction -Execute $exe -Argument $args
-$trigger = New-ScheduledTaskTrigger -AtStartup
-$principal = New-ScheduledTaskPrincipal -UserId 'NT AUTHORITY\SYSTEM' `
-    -LogonType ServiceAccount -RunLevel Highest
-$settings = New-ScheduledTaskSettingsSet -RestartCount 999 `
-    -RestartInterval (New-TimeSpan -Minutes 1) `
-    -ExecutionTimeLimit ([TimeSpan]::Zero)
-
-Register-ScheduledTask -TaskName HyperlocalAgent -Action $action `
-    -Trigger $trigger -Principal $principal -Settings $settings -Force
-
-Start-ScheduledTask -TaskName HyperlocalAgent
-```
-
-> **Windows does not enforce the outbound half of your policy.** Windows Firewall
-> always gives an explicit block rule precedence over an explicit allow rule, so
-> the rule structure that nftables and pf both express directly, in which the
-> tunnel is blocked and specific flows are then permitted, cannot be constructed.
-> A blanket outbound block rule would take precedence over every allow rule and
-> would disable the tunnel entirely.
->
-> The practical effect is limited. What a machine will accept is determined by
-> that machine's own inbound rules, which it enforces itself, so a Windows
-> machine connecting to a Linux or macOS machine is still subject to your policy,
-> enforced at the receiving end.
-
-## Approve your machines
-
-**Perform this step in:** the admin panel.
-
-Navigate to **Network → Devices**. Every machine that has enrolled is listed with
-the status **Pending**, and the navigation menu displays a badge showing how many
-are awaiting approval.
-
-Select **Approve** for each machine that you recognise. Each agent collects its
-configuration at its next poll, which occurs within one minute, and the tunnels
-are then established.
-
----
 
 # Part 4 — Verify the network
 
 **Perform these steps on:** any two client machines.
 
-Each device now displays an allocated address such as `100.100.0.2` on its page
+Each device now displays an allocated address such as `10.99.0.2` on its page
 in the admin panel. From one machine, contact another.
 
 ```bash
-ping 100.100.0.2
+ping 10.99.0.2
 ```
 
 If your policy permits SSH, connect.
 
 ```bash
-ssh you@100.100.0.2
+ssh you@10.99.0.2
 ```
 
 Each device page in the admin panel also displays connection commands that you
 can copy directly.
 
 ```
-ssh dev@100.100.0.2
-ssh -t dev@100.100.0.2 'tmux new-session -A -s main'
+ssh dev@10.99.0.2
+ssh -t dev@10.99.0.2 'tmux new-session -A -s main'
 ```
 
 The second command attaches to a persistent `tmux` session and creates that

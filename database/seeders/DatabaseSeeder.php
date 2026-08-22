@@ -45,7 +45,7 @@ class DatabaseSeeder extends Seeder
         $network = Network::factory()->create([
             'name' => 'Development',
             'slug' => 'development',
-            'ipv4_cidr' => '100.100.0.0/24',
+            'ipv4_cidr' => '10.99.0.0/24',
             'ipv6_cidr' => 'fd7a:115c:a1e0::/48',
             'dns_settings' => ['search_domains' => ['dev.hyperlocal.internal']],
         ]);
@@ -143,7 +143,7 @@ class DatabaseSeeder extends Seeder
         ]);
 
         $this->command?->newLine();
-        $this->command?->info('Seeded network "development" (100.100.0.0/24).');
+        $this->command?->info('Seeded network "development" (10.99.0.0/24).');
         $this->command?->info('Sign in as admin@hyperlocal.test / password');
         $this->command?->warn("One-use enrollment token (shown once): {$plaintext}");
     }

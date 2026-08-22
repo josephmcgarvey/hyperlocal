@@ -391,8 +391,8 @@ Then, from one machine, contact another using the private addresses shown in the
 admin panel.
 
 ```bash
-ping 100.100.0.3
-ssh you@100.100.0.3
+ping 10.99.0.3
+ssh you@10.99.0.3
 ```
 
 If nothing connects, work down the following list.

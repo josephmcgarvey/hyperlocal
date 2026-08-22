@@ -131,7 +131,7 @@ handshake appears, and re-tests the direct path every ten minutes.
 Connect to the dev server using its private address rather than its public one.
 
 ```bash
-ssh you@100.100.0.2
+ssh you@10.99.0.2
 ```
 
 **Do not close SSH on the router until this connection has survived a disconnect
@@ -145,7 +145,7 @@ Once the connection has proved reliable, make the following changes.
 - If you forwarded UDP port `51827` for WireGuard, keep that forward in place.
 - Optionally, bind `sshd` to the private address only, so that it is not
   listening on your local network either, by setting
-  `ListenAddress 100.100.0.2`.
+  `ListenAddress 10.99.0.2`.
 
 ## What is enforced, and what is not
 

@@ -52,6 +52,10 @@ The machine prints a short code; type it into **Network → Activate a device**
 and choose the network and tags it joins with. Pass `--token hl_...` instead
 for a machine with nobody at a keyboard.
 
+Tablets, phones and routers cannot run the agent. Those are added from
+**Network → Add a device by QR code**, which generates the key pair in your
+browser and hands the device a WireGuard configuration to scan.
+
 See [`docs/deployment.md`](docs/deployment.md) for hosting options,
 [`docs/install.md`](docs/install.md) for getting machines onto the network,
 [`docs/home-server.md`](docs/home-server.md) for reaching a home machine
@@ -90,7 +94,7 @@ php artisan make:filament-user
 
 Then sign in at the site root.
 
-`migrate --seed` builds a demo network (`100.100.0.0/24`) with three devices and
+`migrate --seed` builds a demo network (`10.99.0.0/24`) with three devices and
 prints a one-use enrollment token. It also creates
 `admin@hyperlocal.test`, `operator@hyperlocal.test` and
 `viewer@hyperlocal.test`, all with the password `password` — development only.

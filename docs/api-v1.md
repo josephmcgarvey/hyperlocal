@@ -92,7 +92,7 @@ devices.
       "id": "01kzhj9evan9jhgjnk18bjr8hw",
       "hostname": "e2e-laptop",
       "status": "pending",
-      "addresses": { "ipv4": "100.100.0.4", "ipv6": "fd7a:115c:a1e0::1" },
+      "addresses": { "ipv4": "10.99.0.4", "ipv6": "fd7a:115c:a1e0::1" },
       "network": { "id": "01kzhj8b62ara7a4a9pfjr314c" },
       "enrolled_at": "2026-08-08T20:51:03+00:00",
       "approved_at": null
@@ -125,6 +125,80 @@ Every rejection is recorded in the audit trail with its real reason.
 
 ---
 
+## `POST /activations`
+
+Begin a device-code activation: the way a machine joins when nobody wants to
+copy a secret onto it.
+
+Unauthenticated, necessarily — a machine that has not joined has nothing to
+authenticate with. What it receives grants nothing on its own.
+
+**Request**
+
+```json
+{
+  "public_key": "<base64 32-byte WireGuard public key>",
+  "hostname": "laptop",
+  "os": "linux",
+  "arch": "amd64",
+  "agent_version": "0.4.0",
+  "ssh_user": "dev"
+}
+```
+
+Only `public_key` is required. The key pair is generated on the device before
+anything is sent, so approval can register the public half without a second
+exchange.
+
+**`201 Created`**
+
+```json
+{
+  "data": {
+    "device_code": "hla_...",
+    "user_code": "UYTU-9W7Y",
+    "verification_uri": "https://control.example/activate",
+    "expires_in": 900,
+    "interval": 5
+  }
+}
+```
+
+The two codes are different lengths on purpose. `device_code` is the secret the
+agent proves itself with and is stored as a SHA-256 hash. `user_code` is typed
+by a person, so it is short and drawn from an alphabet with no characters that
+look alike — which is only safe because it is not what authenticates the agent.
+
+`interval` is the shortest polling interval the agent should use, and the rate
+limiter enforces it.
+
+---
+
+## `POST /activations/poll`
+
+Ask whether an activation has been approved, and collect the credential once it
+has.
+
+```json
+{ "device_code": "hla_..." }
+```
+
+| Status | Meaning |
+|---|---|
+| `202` | Still pending. Keep waiting; the body repeats `user_code` and `interval` |
+| `200` | Approved. The body carries the device and its credential, exactly as the claim endpoint returns them |
+| `403` | An operator denied it |
+| `410` | Expired, already collected, or never issued — all reported identically |
+
+The credential is returned **once**. Any later poll with the same device code is
+answered as though the activation were gone, so a device code cannot be replayed
+into a second credential.
+
+An unknown code is answered the same way as an expired one, so the endpoint
+cannot be used to discover which activations exist.
+
+---
+
 ## `POST /devices/{device}/heartbeat`
 
 Report liveness and connectivity.
@@ -147,6 +221,13 @@ Every field is optional, and `reported_at` defaults to the current time. The
 The server also records the address it observed the request arriving from, as an
 `observed` endpoint — an agent behind NAT cannot know that address itself.
 
+**A heartbeat replaces the device's endpoints rather than adding to them.**
+What it does not mention is no longer true, and is removed. Accumulating
+instead meant a device that changed its listen port kept an endpoint for the
+old one, at the same priority as the new, and a peer could be handed an address
+nothing had listened on for days. A heartbeat carrying no `endpoints` at all is
+not such a claim and changes nothing.
+
 Returns `200` with the device representation. Returns **409** if `reported_at`
 predates the last recorded heartbeat: a stale or replayed heartbeat must not roll
 device state backwards.
@@ -165,12 +246,12 @@ Fetch the compiled configuration to apply.
     "compiled_at": "2026-08-08T20:51:17+00:00",
     "self": {
       "id": "01kzhj9evan9jhgjnk18bjr8hw",
-      "addresses": { "ipv4": "100.100.0.4", "ipv6": "fd7a:115c:a1e0::1" },
+      "addresses": { "ipv4": "10.99.0.4", "ipv6": "fd7a:115c:a1e0::1" },
       "public_key": "mymEl5aD+4TUXZHzlZKI/LZNqRDhyNcRTvkmCOd9OMQ="
     },
     "network": {
       "slug": "development",
-      "ipv4_cidr": "100.100.0.0/24",
+      "ipv4_cidr": "10.99.0.0/24",
       "ipv6_cidr": "fd7a:115c:a1e0::/48",
       "dns": { "search_domains": ["dev.hyperlocal.internal"] }
     },
@@ -179,8 +260,8 @@ Fetch the compiled configuration to apply.
         "id": "01kzhk9bfk7r9aytkd876rt097",
         "hostname": "server",
         "public_key": "5tZ0Z1w...=",
-        "addresses": { "ipv4": "100.100.0.2", "ipv6": null },
-        "allowed_ips": ["100.100.0.2/32"],
+        "addresses": { "ipv4": "10.99.0.2", "ipv6": null },
+        "allowed_ips": ["10.99.0.2/32"],
         "endpoints": [{ "address": "192.168.1.50", "port": 51827, "type": "local" }],
         "access": {
           "outbound": [{ "protocol": "tcp", "ports": [22] }],
@@ -295,7 +376,7 @@ has ended and is removed.
       "windows": 3,
       "attached": true,
       "working_directory": "/home/dev/app",
-      "attach_command": "ssh -t dev@100.100.0.4 'tmux new-session -A -s main'"
+      "attach_command": "ssh -t dev@10.99.0.4 'tmux new-session -A -s main'"
     }
   ]
 }
