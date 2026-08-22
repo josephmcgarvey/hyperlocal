@@ -15,6 +15,7 @@ document.addEventListener('alpine:init', () => {
         state: 'idle',
         error: '',
         config: '',
+        qr: '',
         hostname: '',
         address: '',
 
@@ -41,11 +42,19 @@ document.addEventListener('alpine:init', () => {
                 }
 
                 this.config = result.config.replace(result.placeholder, privateKey)
+                if (! this.qr.trimStart().startsWith('<svg')) {
+                    throw new Error('The QR code could not be encoded. Use the configuration text below instead.')
+                }
+
                 this.hostname = result.hostname
                 this.address = result.address
 
-                await QRCode.toCanvas(this.$refs.qr, this.config, {
-                    width: 320,
+                // SVG rather than a canvas. toCanvas needs a real element that
+                // is in the document and laid out, which put the outcome at the
+                // mercy of when Alpine reveals the block it sits in; this is a
+                // string, so it either exists or it does not.
+                this.qr = await QRCode.toString(this.config, {
+                    type: 'svg',
                     margin: 1,
                     errorCorrectionLevel: 'L',
                 })
@@ -80,11 +89,8 @@ document.addEventListener('alpine:init', () => {
         /** Leaves nothing behind when the operator navigates away. */
         forget() {
             this.config = ''
+            this.qr = ''
             this.state = 'idle'
-
-            if (this.$refs.qr) {
-                this.$refs.qr.getContext('2d').clearRect(0, 0, this.$refs.qr.width, this.$refs.qr.height)
-            }
         },
     }))
 })

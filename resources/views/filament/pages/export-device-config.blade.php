@@ -25,12 +25,10 @@
             </div>
         </template>
 
-        {{-- x-show rather than x-if: the canvas has to exist before the QR is
-             drawn into it, and a template would not have rendered it yet. --}}
         <div class="mt-6 space-y-6" x-show="state === 'ready'" x-cloak>
             <x-filament::section heading="Scan this with the WireGuard app">
                 <div class="flex flex-col gap-4 sm:flex-row sm:items-start">
-                    <canvas x-ref="qr" class="rounded-lg bg-white p-2"></canvas>
+                    <div class="w-[320px] max-w-full rounded-lg bg-white p-3" x-html="qr"></div>
 
                     <div class="space-y-3 text-sm">
                         <p>
