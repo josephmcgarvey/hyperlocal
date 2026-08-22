@@ -24,6 +24,35 @@ use Illuminate\View\Middleware\ShareErrorsFromSession;
 
 class AdminPanelProvider extends PanelProvider
 {
+    /**
+     * Scripts the panel loads in the browser.
+     *
+     * Guarded on the manifest because Vite::asset() throws when it is absent,
+     * and a panel provider is registered on every artisan command — including
+     * the package:discover that composer install runs before the assets have
+     * been built. Resolving eagerly therefore broke deployment at its first
+     * step, on a machine where the manifest legitimately did not exist yet.
+     *
+     * Nothing renders in that window, so registering nothing is correct rather
+     * than merely convenient. A manifest that exists but lacks the entry is a
+     * broken build and is left to throw.
+     *
+     * The manifest path is a parameter so the absent case can be tested
+     * without moving the real one out from under the rest of the suite.
+     *
+     * @return array<int, Js>
+     */
+    public function browserAssets(?string $manifest = null): array
+    {
+        if (! file_exists($manifest ?? public_path('build/manifest.json'))) {
+            return [];
+        }
+
+        return [
+            Js::make('hyperlocal-wireguard', Vite::asset('resources/js/wireguard.js')),
+        ];
+    }
+
     public function panel(Panel $panel): Panel
     {
         return $panel
@@ -37,9 +66,7 @@ class AdminPanelProvider extends PanelProvider
 
             // The export page generates a key pair and renders a QR code in the
             // browser, so that the private key never reaches the server.
-            ->assets([
-                Js::make('hyperlocal-wireguard', Vite::asset('resources/js/wireguard.js')),
-            ])
+            ->assets($this->browserAssets())
             // Stated here rather than left to APP_NAME so the interface keeps
             // its name even if that environment variable is changed. The logo
             // replaces this visually, but it is still the accessible name, the
