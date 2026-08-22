@@ -364,3 +364,64 @@ it('serves a favicon that adapts to the browser theme', function () {
     expect(file_get_contents($favicon))
         ->toContain('prefers-color-scheme: dark');
 });
+
+/*
+|--------------------------------------------------------------------------
+| Settings round-trip
+|--------------------------------------------------------------------------
+|
+| Every key the page saves must also be one it loads. They were two separate
+| lists and drifted: three settings were written but never read back, so they
+| showed blank and the next save replaced them with nothing.
+|
+*/
+
+it('loads every setting it is capable of saving', function () {
+    $this->actingAs(User::factory()->admin()->create());
+
+    $stored = [
+        'relay.endpoint' => 'relay.example.com:3478',
+        'relay.health_url' => 'https://relay.example.com/secret-prefix',
+        'agent.github_repo' => 'owner/repository',
+        'agent.release_tag' => 'v1.2.3',
+        'agent.minimum_version' => '0.4.0',
+    ];
+
+    foreach ($stored as $key => $value) {
+        SystemSetting::write($key, $value);
+    }
+
+    $component = Livewire::test(SystemSettings::class);
+
+    foreach ($stored as $key => $value) {
+        expect(data_get($component->get('data'), $key))->toBe($value, "{$key} was not loaded into the form");
+    }
+});
+
+it('does not wipe a stored setting when the page is saved again', function () {
+    // The failure this guards against: open settings, change one field, save,
+    // and silently lose every setting the form never loaded.
+    $this->actingAs(User::factory()->admin()->create());
+
+    SystemSetting::write('relay.health_url', 'https://relay.example.com/secret-prefix');
+    SystemSetting::write('agent.github_repo', 'owner/repository');
+
+    Livewire::test(SystemSettings::class)
+        ->set('data.relay.endpoint', 'relay.example.com:3478')
+        ->call('save');
+
+    expect(SystemSetting::read('relay.health_url'))->toBe('https://relay.example.com/secret-prefix')
+        ->and(SystemSetting::read('agent.github_repo'))->toBe('owner/repository');
+});
+
+it('never reads a stored secret back into the form', function () {
+    $this->actingAs(User::factory()->admin()->create());
+
+    SystemSetting::write('relay.shared_secret', 'the-secret', encrypted: true);
+    SystemSetting::write('agent.github_token', 'the-token', encrypted: true);
+
+    $data = Livewire::test(SystemSettings::class)->get('data');
+
+    expect(data_get($data, 'relay.shared_secret'))->toBeNull()
+        ->and(data_get($data, 'agent.github_token'))->toBeNull();
+});

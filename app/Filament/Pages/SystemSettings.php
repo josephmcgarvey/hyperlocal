@@ -13,6 +13,7 @@ use Filament\Pages\Page;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
+use Illuminate\Support\Arr;
 use UnitEnum;
 
 /**
@@ -60,13 +61,22 @@ class SystemSettings extends Page
     {
         // Access is enforced by CanAuthorizeAccess, which calls canAccess() on
         // mount and again on every Livewire hydration.
-        $this->getSchema('form')?->fill([
-            'relay.endpoint' => SystemSetting::read('relay.endpoint'),
-            'agent.minimum_version' => SystemSetting::read('agent.minimum_version'),
-            // Secrets are deliberately not read back into the form.
-            'relay.shared_secret' => null,
-            'agent.github_token' => null,
-        ]);
+        //
+        // Driven from KEYS rather than a hand-written list. The two had drifted:
+        // three settings were saved but never read back, so they showed blank
+        // and the next save overwrote them with nothing. A key added to one
+        // list and forgotten in the other is now impossible.
+        $values = collect(self::KEYS)
+            // A stored secret is never read back into the form. Blank means
+            // "keep what is stored", which save() honours.
+            ->map(fn (bool $encrypted, string $key) => $encrypted ? null : SystemSetting::read($key))
+            ->all();
+
+        // Undotted, because a field named relay.endpoint binds to nested state.
+        // Passing the dotted keys straight to fill() set literal array keys
+        // that no field ever read, so the page rendered empty however much was
+        // stored — and saving then wrote null over everything left untouched.
+        $this->getSchema('form')?->fill(Arr::undot($values));
     }
 
     public function form(Schema $schema): Schema
