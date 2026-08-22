@@ -17,7 +17,7 @@ use Filament\Widgets\StatsOverviewWidget\Stat;
  */
 class RelayStatus extends StatsOverviewWidget
 {
-    protected static ?int $sort = 4;
+    protected static ?int $sort = 2;
 
     public static function canView(): bool
     {

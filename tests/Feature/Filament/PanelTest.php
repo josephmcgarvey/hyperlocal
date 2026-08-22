@@ -4,6 +4,7 @@ use App\Enums\DeviceStatus;
 use App\Filament\Pages\SystemSettings;
 use App\Filament\Resources\AclRules\Pages\ListAclRules;
 use App\Filament\Resources\AuditEvents\Pages\ListAuditEvents;
+use App\Filament\Resources\Devices\DeviceResource;
 use App\Filament\Resources\Devices\Pages\ListDevices;
 use App\Filament\Resources\Devices\Pages\ViewDevice;
 use App\Filament\Resources\EnrollmentTokens\Pages\CreateEnrollmentToken;
@@ -11,6 +12,10 @@ use App\Filament\Resources\EnrollmentTokens\Pages\ListEnrollmentTokens;
 use App\Filament\Resources\Networks\Pages\CreateNetwork;
 use App\Filament\Resources\Networks\Pages\ListNetworks;
 use App\Filament\Resources\Users\Pages\ManageUsers;
+use App\Filament\Widgets\HyperlocalOverview;
+use App\Filament\Widgets\RecentAuditEvents;
+use App\Filament\Widgets\RelayStatus;
+use App\Filament\Widgets\StaleDevices;
 use App\Models\AclRule;
 use App\Models\Device;
 use App\Models\EnrollmentToken;
@@ -424,4 +429,71 @@ it('never reads a stored secret back into the form', function () {
 
     expect(data_get($data, 'relay.shared_secret'))->toBeNull()
         ->and(data_get($data, 'agent.github_token'))->toBeNull();
+});
+
+/*
+|--------------------------------------------------------------------------
+| Out-of-date agents
+|--------------------------------------------------------------------------
+*/
+
+it('flags a device running an agent below the minimum', function () {
+    $this->actingAs(User::factory()->operator()->create());
+    SystemSetting::write('agent.minimum_version', '0.4.0');
+
+    $behind = Device::factory()->create(['agent_version' => 'v0.3.1']);
+    $current = Device::factory()->create(['agent_version' => 'v0.4.0']);
+    $agentless = Device::factory()->create(['agent_version' => null]);
+
+    expect(DeviceResource::isOutdated($behind))->toBeTrue()
+        ->and(DeviceResource::isOutdated($current))->toBeFalse()
+        // A device with no version usually runs no agent at all.
+        ->and(DeviceResource::isOutdated($agentless))->toBeFalse();
+});
+
+it('flags nothing until a minimum is set', function () {
+    $this->actingAs(User::factory()->operator()->create());
+
+    expect(DeviceResource::isOutdated(Device::factory()->create(['agent_version' => 'v0.0.1'])))->toBeFalse();
+});
+
+it('filters the list down to the devices that are behind', function () {
+    $this->actingAs(User::factory()->operator()->create());
+    SystemSetting::write('agent.minimum_version', '0.4.0');
+
+    $behind = Device::factory()->create(['agent_version' => 'v0.3.1']);
+    $current = Device::factory()->create(['agent_version' => 'v0.4.0']);
+
+    Livewire::test(ListDevices::class)
+        ->assertCanSeeTableRecords([$behind, $current])
+        ->filterTable('outdated_agent')
+        ->assertCanSeeTableRecords([$behind])
+        ->assertCanNotSeeTableRecords([$current]);
+});
+
+it('keeps the presence filter working alongside it', function () {
+    // Two filters() calls would have replaced one another silently.
+    $this->actingAs(User::factory()->operator()->create());
+
+    $online = Device::factory()->create(['last_seen_at' => now()]);
+    $offline = Device::factory()->create(['last_seen_at' => now()->subDay()]);
+
+    Livewire::test(ListDevices::class)
+        ->filterTable('online', true)
+        ->assertCanSeeTableRecords([$online])
+        ->assertCanNotSeeTableRecords([$offline]);
+});
+
+it('puts the relay stats directly under the overview', function () {
+    // Relay figures are what an operator watches while the relay is new, and
+    // they sat below two full-width panels, off the first screen.
+    $sorts = collect([
+        HyperlocalOverview::class,
+        RelayStatus::class,
+        StaleDevices::class,
+        RecentAuditEvents::class,
+    ])->map(fn (string $widget) => (new ReflectionClass($widget))->getStaticPropertyValue('sort'));
+
+    expect($sorts->all())->toBe($sorts->sort()->values()->all())
+        ->and($sorts->unique())->toHaveCount(4, 'two widgets sharing a sort order is ambiguous');
 });

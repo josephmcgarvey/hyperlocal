@@ -116,7 +116,7 @@ class SystemSettings extends Page
                         ->label('Minimum agent version')
                         ->placeholder('0.1.0')
                         ->maxLength(32)
-                        ->helperText('Surfaced in the agent overview so out-of-date devices are visible.'),
+                        ->helperText('Devices running an agent older than this are badged on the device list, with a filter to show only those. Leave blank to flag nothing.'),
 
                     TextInput::make('agent.github_repo')
                         ->label('Release repository')

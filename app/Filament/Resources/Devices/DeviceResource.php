@@ -9,7 +9,9 @@ use App\Filament\Resources\Devices\Pages\ListDevices;
 use App\Filament\Resources\Devices\Pages\ViewDevice;
 use App\Filament\Resources\Devices\RelationManagers\TmuxSessionsRelationManager;
 use App\Models\Device;
+use App\Models\SystemSetting;
 use App\Rules\SshUsername;
+use App\Services\Agents\AgentVersion;
 use App\Services\Audit\AuditRecorder;
 use BackedEnum;
 use Filament\Actions\Action;
@@ -28,6 +30,7 @@ use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Filters\Filter;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Filters\TernaryFilter;
 use Filament\Tables\Table;
@@ -192,7 +195,17 @@ class DeviceResource extends Resource
 
                 TextColumn::make('os')->toggleable()->placeholder('—'),
 
-                TextColumn::make('agent_version')->label('Agent')->toggleable()->placeholder('—'),
+                TextColumn::make('agent_version')
+                    ->label('Agent')
+                    ->toggleable()
+                    ->placeholder('—')
+                    // Badged only when it is behind, so a fleet on the current
+                    // version reads as plain text rather than a wall of green.
+                    ->badge(fn (Device $record) => static::isOutdated($record))
+                    ->color('warning')
+                    ->tooltip(fn (Device $record) => static::isOutdated($record)
+                        ? 'Older than the minimum set under System settings'
+                        : null),
 
                 TextColumn::make('last_seen_at')
                     ->label('Last heartbeat')
@@ -213,6 +226,20 @@ class DeviceResource extends Resource
                             ->whereNull('last_seen_at')
                             ->orWhere('last_seen_at', '<=', Carbon::now()->subMinutes(Device::ONLINE_THRESHOLD_MINUTES))),
                     ),
+
+                Filter::make('outdated_agent')
+                    ->label('Agent out of date')
+                    ->query(fn (Builder $query) => $query->whereIn(
+                        'id',
+                        Device::query()
+                            ->pluck('agent_version', 'id')
+                            ->filter(fn (?string $version) => AgentVersion::isOutdated(
+                                $version,
+                                SystemSetting::read('agent.minimum_version'),
+                            ))
+                            ->keys(),
+                    ))
+                    ->visible(fn () => filled(SystemSetting::read('agent.minimum_version'))),
             ])
             ->recordActions([
                 ViewAction::make(),
@@ -272,6 +299,17 @@ class DeviceResource extends Resource
 
                 Notification::make()->title('Device deleted')->success()->send();
             });
+    }
+
+    /**
+     * Whether this device's agent is older than the configured minimum.
+     */
+    public static function isOutdated(Device $device): bool
+    {
+        return AgentVersion::isOutdated(
+            $device->agent_version,
+            SystemSetting::read('agent.minimum_version'),
+        );
     }
 
     /**
