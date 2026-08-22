@@ -198,3 +198,41 @@ journalctl -u hyperlocal-control -f
 ## Definition of the first usable milestone
 
 A user can create a network and one-use enrollment token in Filament, enroll two Linux devices using the custom agent, receive unique private addresses, apply generated WireGuard peer configurations, SSH directly between the devices according to an explicit ACL, see both devices online in Filament, and copy a command that attaches to a named persistent `tmux` session.
+
+## Roadmap
+
+### Mobile devices
+
+Shipped: **exported WireGuard configuration**. A tablet, phone or router is
+registered from the panel, the key pair is generated in the operator's browser,
+and the device imports a configuration by QR code. It becomes an ordinary peer:
+it appears in the other machines' peer maps, so their firewalls grant it, and
+it is bound by their policy exactly as an agent machine is.
+
+What it does not get is what the agent provides. The configuration is a
+snapshot, so a policy change means exporting again; nothing on the device
+enforces the outbound half of a rule; and there is no heartbeat, no endpoint
+discovery, no key rotation and no relay fallback. For a device that only ever
+dials out — an iPad running a terminal — none of that is in the way.
+
+### A native mobile agent
+
+The gap above closes with an app that hosts a real tunnel and talks to
+`/api/v1` as the Go agent does.
+
+On iOS the tunnel has to live in a Network Extension: a separate process, in
+native code, holding an Apple entitlement, under a memory cap that a scripting
+runtime will not fit inside. That rules out carrying the tunnel in PHP, but it
+does not rule out NativePHP. SuperNative supports **native plugins**, so the
+shape is a plugin that ships a `NEPacketTunnelProvider` around `wireguard-go`,
+with the PHP side doing enrollment, status and settings — which is the part
+where writing PHP is actually worth something.
+
+Worth attempting once SuperNative's plugin API has settled; it is new enough
+that building against it now would mean tracking a moving target. The pieces
+that do not move are the same either way: the Apple entitlement, and
+distribution through the App Store or MDM.
+
+Android has no equivalent restriction. `VpnService` is available to an ordinary
+app, so an Android agent is the easier of the two and a reasonable first
+target.

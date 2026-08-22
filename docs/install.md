@@ -89,6 +89,39 @@ machine goes from nothing to a working tunnel with no panel step at all.
 The rest of this document covers installing from a checkout, which is what you
 want when building the agent yourself.
 
+## Devices that cannot run the agent
+
+A tablet, a phone or a router speaks WireGuard but has nowhere to put a daemon.
+Add one from **Network → Add a device by QR code**: choose the network and tags,
+and the panel registers the device and shows a configuration to scan with the
+WireGuard app.
+
+The key pair is generated in your browser and only the public half is sent, so
+the control plane holds nothing that could build a tunnel — the same guarantee
+that applies to agent machines, arrived at differently.
+
+Such a device is an ordinary peer. It appears in the other machines' peer maps,
+which is what makes their firewalls grant it, and it is bound by their policy
+exactly as an agent machine is. Without a rule permitting it, the tunnel comes
+up and carries nothing.
+
+What it does not get is what the agent provides:
+
+| | Agent machines | Exported configuration |
+|---|---|---|
+| Peer map updates | Every poll | A snapshot; export again after a policy change |
+| Outbound policy on the device | Enforced | Not enforced |
+| Key rotation | Automatic | Manual |
+| Heartbeats, endpoint discovery, relay fallback | Yes | No |
+
+The outbound gap matters less than it looks, for the same reason it does not
+much matter on Windows: what a peer accepts is decided by that peer's own
+inbound rules, which it enforces itself.
+
+Set `AllowedIPs` to the network's range rather than `0.0.0.0/0` unless you
+intend all of the device's traffic to go through the tunnel. The exported
+configuration already does this.
+
 ## Platform support
 
 The agent runs on Linux, macOS and Windows. The mechanism it uses to establish

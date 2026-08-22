@@ -12,12 +12,14 @@ use Filament\Http\Middleware\DispatchServingFilamentEvent;
 use Filament\Pages\Dashboard;
 use Filament\Panel;
 use Filament\PanelProvider;
+use Filament\Support\Assets\Js;
 use Filament\Support\Colors\Color;
 use Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse;
 use Illuminate\Cookie\Middleware\EncryptCookies;
 use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
 use Illuminate\Routing\Middleware\SubstituteBindings;
 use Illuminate\Session\Middleware\StartSession;
+use Illuminate\Support\Facades\Vite;
 use Illuminate\View\Middleware\ShareErrorsFromSession;
 
 class AdminPanelProvider extends PanelProvider
@@ -32,6 +34,12 @@ class AdminPanelProvider extends PanelProvider
             // the impression something else lived in front of it.
             ->path('')
             ->font('Nunito')
+
+            // The export page generates a key pair and renders a QR code in the
+            // browser, so that the private key never reaches the server.
+            ->assets([
+                Js::make('hyperlocal-wireguard', Vite::asset('resources/js/wireguard.js')),
+            ])
             // Stated here rather than left to APP_NAME so the interface keeps
             // its name even if that environment variable is changed. The logo
             // replaces this visually, but it is still the accessible name, the
