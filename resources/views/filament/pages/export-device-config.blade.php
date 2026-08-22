@@ -5,7 +5,7 @@
         <div class="mt-6 flex items-center gap-3">
             <x-filament::button
                 x-on:click="generate()"
-                x-bind:disabled="state === 'working'"
+                x-bind:disabled="state === 'working' || state === 'ready'"
                 icon="heroicon-o-qr-code"
             >
                 <span x-show="state !== 'working'">Generate configuration</span>
@@ -26,9 +26,9 @@
         </template>
 
         <div class="mt-6 space-y-6" x-show="state === 'ready'" x-cloak>
-            <x-filament::section heading="Scan this with the WireGuard app">
+            <x-filament::section heading="Scan this with the WireGuard app" x-show="qr">
                 <div class="flex flex-col gap-4 sm:flex-row sm:items-start">
-                    <div class="w-[320px] max-w-full rounded-lg bg-white p-3" x-html="qr"></div>
+                    <div class="w-[320px] max-w-full rounded-lg bg-white p-3" x-show="qr" x-html="qr"></div>
 
                     <div class="space-y-3 text-sm">
                         <p>
@@ -47,7 +47,11 @@
                 </div>
             </x-filament::section>
 
-            <x-filament::section heading="Or copy the configuration" collapsible collapsed>
+            <template x-if="notice">
+                <p class="text-sm text-warning-600 dark:text-warning-400" x-text="notice"></p>
+            </template>
+
+            <x-filament::section heading="The configuration">
                 <div class="flex gap-2">
                     <x-filament::button size="sm" color="gray" x-on:click="copy()">Copy</x-filament::button>
                     <x-filament::button size="sm" color="gray" x-on:click="download()">Download .conf</x-filament::button>

@@ -14,25 +14,31 @@ document.addEventListener('alpine:init', () => {
     window.Alpine.data('wireguardExport', () => ({
         state: 'idle',
         error: '',
+        notice: '',
         config: '',
         qr: '',
         hostname: '',
         address: '',
 
         async generate() {
+            // Registering allocates an address and creates a device, so a
+            // second click would create a second one. Earlier versions did
+            // exactly that and left a trail of duplicates to clean up.
+            if (this.state === 'working' || this.state === 'ready') {
+                return
+            }
+
             this.state = 'working'
             this.error = ''
+            this.notice = ''
 
             try {
                 const { publicKey, privateKey } = await generateKeyPair()
 
-                // Returns the configuration with a placeholder for the private
-                // key. The server cannot fill it in; it has never seen it.
                 const result = await this.$wire.register(publicKey)
 
                 // The server names what it rejected rather than failing
-                // silently, so the message says which field rather than that
-                // something, somewhere, was wrong.
+                // silently, so the message says which field.
                 if (result?.errors?.length) {
                     throw new Error(result.errors.join(' '))
                 }
@@ -42,39 +48,31 @@ document.addEventListener('alpine:init', () => {
                 }
 
                 this.config = result.config.replace(result.placeholder, privateKey)
-                if (! this.qr.trimStart().startsWith('<svg')) {
-                    throw new Error('The QR code could not be encoded. Use the configuration text below instead.')
-                }
-
                 this.hostname = result.hostname
                 this.address = result.address
 
-                // SVG rather than a canvas. toCanvas needs a real element that
-                // is in the document and laid out, which put the outcome at the
-                // mercy of when Alpine reveals the block it sits in; this is a
-                // string, so it either exists or it does not.
-                this.qr = await QRCode.toString(this.config, {
-                    type: 'svg',
-                    margin: 1,
-                    errorCorrectionLevel: 'L',
-                })
+                // The device is registered and the configuration is complete by
+                // this point. A QR code is a convenience for typing it into a
+                // phone, so failing to draw one must not discard the thing that
+                // was actually produced — nor strand the device that now exists.
+                this.qr = await encodeQr(this.config)
+
+                if (! this.qr) {
+                    this.notice = 'The QR code could not be drawn in this browser. Copy or download the configuration below instead — it is complete and ready to import.'
+                }
 
                 this.state = 'ready'
             } catch (e) {
-                // A failure after the device row exists would otherwise leave an
-                // address allocated to a config nobody has.
                 this.error = e?.message ?? String(e)
                 this.state = 'failed'
 
-                // Kept for the console too: the message shown on the page is
-                // deliberately short, and a stack is what makes an unexpected
-                // failure diagnosable without reproducing it.
                 console.error('[hyperlocal] generating a configuration failed', e)
             }
         },
 
         async copy() {
             await navigator.clipboard.writeText(this.config)
+            this.notice = 'Configuration copied.'
         },
 
         download() {
@@ -111,6 +109,43 @@ async function generateKeyPair() {
         publicKey: base64(x25519.getPublicKey(privateKey)),
         privateKey: base64(privateKey),
     }
+}
+
+/**
+ * The QR code as markup, or an empty string if it cannot be produced.
+ *
+ * Two attempts, because the library exposes two renderers and which of them
+ * survives bundling has proved to be a question rather than a given. SVG is
+ * preferred: it is a string, so it cannot be lost to a DOM morph the way pixels
+ * painted into a canvas can. A data URL is the fallback, and an empty string
+ * means the caller shows the configuration text on its own.
+ */
+async function encodeQr(text) {
+    try {
+        const svg = await QRCode.toString(text, { type: 'svg', margin: 1, errorCorrectionLevel: 'L' })
+
+        if (typeof svg === 'string' && svg.trimStart().startsWith('<svg')) {
+            return svg
+        }
+
+        console.warn('[hyperlocal] the SVG renderer returned something unexpected', svg)
+    } catch (e) {
+        console.warn('[hyperlocal] the SVG renderer failed', e)
+    }
+
+    try {
+        const url = await QRCode.toDataURL(text, { margin: 1, errorCorrectionLevel: 'L', width: 320 })
+
+        if (typeof url === 'string' && url.startsWith('data:image')) {
+            return `<img src="${url}" alt="Configuration QR code" width="320" height="320">`
+        }
+
+        console.warn('[hyperlocal] the data URL renderer returned something unexpected', url)
+    } catch (e) {
+        console.warn('[hyperlocal] the data URL renderer failed', e)
+    }
+
+    return ''
 }
 
 function base64(bytes) {
