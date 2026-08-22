@@ -31,7 +31,7 @@ class AdminPanelProvider extends PanelProvider
             // domain with, and putting the only interface behind /admin gave
             // the impression something else lived in front of it.
             ->path('')
-
+            ->font('Nunito')
             // Stated here rather than left to APP_NAME so the interface keeps
             // its name even if that environment variable is changed. The logo
             // replaces this visually, but it is still the accessible name, the

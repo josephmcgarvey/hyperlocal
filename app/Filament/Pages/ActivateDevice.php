@@ -97,7 +97,11 @@ class ActivateDevice extends Page
                                 ->pluck('name', 'slug'))
                             ->helperText('Your ACL rules match on these. A machine cannot choose its own.'),
                     ])->columns(1),
+                // One column at the root. Filament otherwise applies columns(2)
+                // to a form schema that has not set its own, which lays the
+                // sections out two abreast instead of each spanning the page.
             ])
+            ->columns(1)
             ->statePath('data');
     }
 

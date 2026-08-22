@@ -112,7 +112,10 @@ class NetworkResource extends Resource
                     ->label('Nameservers')
                     ->placeholder('100.100.0.1'),
             ])->columns(1)->collapsed(),
-        ]);
+            // One column at the root. Filament otherwise applies columns(2)
+            // to a form schema that has not set its own, which lays the
+            // sections out two abreast instead of each spanning the page.
+        ])->columns(1);
     }
 
     public static function table(Table $table): Table

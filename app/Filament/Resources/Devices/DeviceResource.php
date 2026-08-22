@@ -91,7 +91,10 @@ class DeviceResource extends Resource
                     ->preload()
                     ->helperText('Tags drive ACL policy.'),
             ]),
-        ]);
+            // One column at the root. Filament otherwise applies columns(2)
+            // to a form schema that has not set its own, which lays the
+            // sections out two abreast instead of each spanning the page.
+        ])->columns(1);
     }
 
     public static function infolist(Schema $schema): Schema
