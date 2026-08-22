@@ -109,3 +109,44 @@ it('never exposes another device through the heartbeat response', function () {
         'last_seen_at',
     ]);
 });
+
+it('forgets an endpoint the device has stopped reporting', function () {
+    // A device that changes its listen port kept an endpoint for the old one at
+    // the same priority as the new. Whichever won was arbitrary, so an exported
+    // configuration could point at a port nothing had listened on for days —
+    // and the tunnel simply never handshaked.
+    $device = Device::factory()->create();
+
+    $this->withToken(deviceToken($device))
+        ->postJson("/api/v1/devices/{$device->getKey()}/heartbeat", [
+            'endpoints' => [['address' => '192.168.1.50', 'port' => 41641]],
+        ])->assertOk();
+
+    expect($device->endpoints()->pluck('port')->all())->toContain(41641);
+
+    $this->withToken(deviceToken($device))
+        ->postJson("/api/v1/devices/{$device->getKey()}/heartbeat", [
+            'endpoints' => [['address' => '192.168.1.50', 'port' => 51827]],
+        ])->assertOk();
+
+    $ports = $device->endpoints()->pluck('port')->all();
+
+    expect($ports)->toContain(51827)
+        ->and($ports)->not->toContain(41641);
+});
+
+it('keeps what it has when a heartbeat reports no endpoints', function () {
+    // Silence is not a claim that the device has no addresses.
+    $device = Device::factory()->create();
+
+    $this->withToken(deviceToken($device))
+        ->postJson("/api/v1/devices/{$device->getKey()}/heartbeat", [
+            'endpoints' => [['address' => '192.168.1.50', 'port' => 51827]],
+        ])->assertOk();
+
+    $this->withToken(deviceToken($device))
+        ->postJson("/api/v1/devices/{$device->getKey()}/heartbeat", [])
+        ->assertOk();
+
+    expect($device->endpoints()->count())->toBeGreaterThan(0);
+});

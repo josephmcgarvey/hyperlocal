@@ -211,10 +211,12 @@ class PeerMapCompiler
             // hop away. The heartbeat already caps this at 16; matching that
             // keeps the map bounded without deciding for the agent.
             //
-            // Address breaks ties so an unchanged set compiles identically and
+            // Recency breaks ties on priority: an endpoint a device has stopped
+            // using must never outrank the one it is listening on now. Address
+            // breaks the remainder so an unchanged set compiles identically and
             // does not churn the revision.
             'endpoints' => $device->endpoints
-                ->sortBy([['priority', 'desc'], ['address', 'asc']])
+                ->sortBy([['priority', 'desc'], ['observed_at', 'desc'], ['address', 'asc']])
                 ->take(16)
                 ->map(fn ($endpoint) => [
                     'address' => $endpoint->address,

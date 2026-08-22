@@ -51,8 +51,20 @@ class HeartbeatController extends Controller
      * request arriving from — the latter is what NAT traversal needs and the
      * agent cannot know it for itself.
      */
+    /**
+     * Record where this device can be reached, and forget where it used to be.
+     *
+     * A heartbeat is the whole truth about a device's addresses at that moment,
+     * so what it does not mention is no longer true. Accumulating instead meant
+     * a device that changed its listen port kept an endpoint for the old one,
+     * at the same priority as the new, and whichever won was arbitrary — an
+     * exported configuration pointed at a port nothing had listened on for
+     * days, and the tunnel simply never handshaked.
+     */
     private function recordEndpoints(HeartbeatRequest $request, Device $device, Carbon $reportedAt): void
     {
+        $keep = [];
+
         foreach ($request->input('endpoints', []) as $endpoint) {
             $device->endpoints()->updateOrCreate(
                 [
@@ -65,20 +77,38 @@ class HeartbeatController extends Controller
                     'observed_at' => $reportedAt,
                 ],
             );
+
+            $keep[] = [$endpoint['address'], (int) $endpoint['port']];
         }
 
+        // The address the request arrived from, which a device behind NAT
+        // cannot know about itself.
         $observedIp = $request->ip();
         $firstPort = $request->input('endpoints.0.port');
 
         if ($observedIp !== null && $firstPort !== null) {
             $device->endpoints()->updateOrCreate(
-                ['address' => $observedIp, 'port' => $firstPort],
+                ['address' => $observedIp, 'port' => (int) $firstPort],
                 [
                     'type' => EndpointType::Observed,
                     'priority' => 10,
                     'observed_at' => $reportedAt,
                 ],
             );
+
+            $keep[] = [$observedIp, (int) $firstPort];
+        }
+
+        // Only when the heartbeat said something. A request carrying no
+        // endpoints is not a claim that the device has none.
+        if ($keep !== []) {
+            $device->endpoints()
+                ->where(function ($query) use ($keep) {
+                    foreach ($keep as [$address, $port]) {
+                        $query->whereNot(fn ($q) => $q->where('address', $address)->where('port', $port));
+                    }
+                })
+                ->delete();
         }
     }
 }

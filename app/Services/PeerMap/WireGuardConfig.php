@@ -105,9 +105,10 @@ class WireGuardConfig
      */
     private function endpoint(array $peer): ?string
     {
-        $best = collect($peer['endpoints'] ?? [])
-            ->sortByDesc('priority')
-            ->first();
+        // Priority first, then recency. Equal-priority endpoints were left in
+        // whatever order they arrived, so a port a device had abandoned could
+        // beat the one it was actually listening on.
+        $best = collect($peer['endpoints'] ?? [])->first();
 
         if ($best === null) {
             return null;
