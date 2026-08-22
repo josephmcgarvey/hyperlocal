@@ -46,20 +46,22 @@ class AuditEventResource extends Resource
                 TextEntry::make('created_at')->dateTime(),
                 TextEntry::make('actor_label')->label('Actor')->placeholder('system'),
                 TextEntry::make('subject_label')->label('Subject')->placeholder('—'),
-            ])->columns(4),
+            ])->columns(1),
 
             Section::make('Changes')
                 ->schema([
                     KeyValueEntry::make('changes.before')->label('Before')->placeholder('—'),
                     KeyValueEntry::make('changes.after')->label('After')->placeholder('—'),
                 ])
-                ->columns(2)
+                ->columns(1)
                 ->visible(fn (AuditEvent $record) => filled($record->changes)),
 
             Section::make('Request context')->schema([
                 KeyValueEntry::make('context')->label('')->placeholder('—'),
             ]),
-        ]);
+            // One column at the root, as the forms do. ViewRecord otherwise
+            // applies columns(2) to an infolist that has not set its own.
+        ])->columns(1);
     }
 
     public static function table(Table $table): Table

@@ -126,20 +126,20 @@ class DeviceResource extends Resource
                     ->color(fn (Device $record) => $record->isOnline() ? 'success' : 'gray'),
                 TextEntry::make('last_seen_at')->dateTime()->placeholder('Never'),
                 TextEntry::make('agent_version')->placeholder('—'),
-            ])->columns(4),
+            ])->columns(1),
 
             Section::make('Addresses')->schema([
                 TextEntry::make('ipv4_address')->label('IPv4')->copyable()->fontFamily('mono'),
                 TextEntry::make('ipv6_address')->label('IPv6')->copyable()->fontFamily('mono')->placeholder('—'),
                 TextEntry::make('network.name')->label('Network'),
-            ])->columns(3),
+            ])->columns(1),
 
             Section::make('Host')->schema([
                 TextEntry::make('os')->placeholder('—'),
                 TextEntry::make('os_version')->label('OS version')->placeholder('—'),
                 TextEntry::make('arch')->label('Architecture')->placeholder('—'),
                 TextEntry::make('ssh_user')->label('SSH user')->placeholder('—'),
-            ])->columns(4),
+            ])->columns(1),
 
             Section::make('Keys')->schema([
                 TextEntry::make('current_public_key')
@@ -152,14 +152,16 @@ class DeviceResource extends Resource
                 TextEntry::make('key_expires_at')
                     ->label('Key expires')
                     ->state(fn (Device $record) => $record->currentKey()?->expires_at?->toDayDateTimeString() ?? '—'),
-            ])->columns(2),
+            ])->columns(1),
 
             Section::make('Lifecycle')->schema([
                 TextEntry::make('enrolled_at')->dateTime()->placeholder('—'),
                 TextEntry::make('approved_at')->dateTime()->placeholder('—'),
                 TextEntry::make('revoked_at')->dateTime()->placeholder('—'),
-            ])->columns(3),
-        ]);
+            ])->columns(1),
+            // One column at the root, as the forms do. ViewRecord otherwise
+            // applies columns(2) to an infolist that has not set its own.
+        ])->columns(1);
     }
 
     public static function table(Table $table): Table

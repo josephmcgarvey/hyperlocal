@@ -2,8 +2,10 @@
 
 use App\Filament\Resources\AclRules\AclRuleResource;
 use App\Filament\Resources\AclRules\Pages\CreateAclRule;
+use App\Filament\Resources\AuditEvents\AuditEventResource;
 use App\Filament\Resources\Devices\DeviceResource;
 use App\Filament\Resources\Devices\Pages\EditDevice;
+use App\Filament\Resources\Devices\Pages\ViewDevice;
 use App\Filament\Resources\EnrollmentTokens\EnrollmentTokenResource;
 use App\Filament\Resources\Groups\GroupResource;
 use App\Filament\Resources\Networks\NetworkResource;
@@ -61,6 +63,29 @@ it('lays an edit page out in one column', function () {
         Livewire::test(EditDevice::class, ['record' => $device->getKey()])->assertOk()->html()
     );
 });
+
+it('lays a view page out in one column', function () {
+    $this->actingAs(User::factory()->admin()->create());
+
+    $device = Device::factory()->create();
+
+    assertSingleColumn(
+        Livewire::test(ViewDevice::class, ['record' => $device->getKey()])->assertOk()->html()
+    );
+});
+
+it('sets its own column count on every infolist schema', function (string $resource) {
+    // Audit entries open in a modal rather than a page, and a modal's schema
+    // is not rendered until it opens, so the property is asserted directly.
+    // ViewRecord and ListRecords both impose columns(2) without it.
+    $schema = $resource::infolist(Schema::make(Livewire::test(ManageUsers::class)->instance()));
+
+    expect($schema->hasCustomColumns())->toBeTrue("{$resource} lets Filament choose")
+        ->and($schema->getColumns('lg'))->toBe(1);
+})->with([
+    'device' => [DeviceResource::class],
+    'audit event' => [AuditEventResource::class],
+]);
 
 it('sets its own column count on every form schema', function (string $resource) {
     // The mechanism, asserted directly. Filament only leaves a schema alone if
