@@ -34,7 +34,7 @@ it('hands the machine a device code and the person a short one', function () {
 
     expect($data['device_code'])->toStartWith('hla_')
         ->and($data['user_code'])->toMatch('/^[A-Z0-9]{4}-[A-Z0-9]{4}$/')
-        ->and($data['verification_uri'])->toEndWith('/admin/activate')
+        ->and($data['verification_uri'])->toEndWith('/activate')
         ->and($data['interval'])->toBe(DeviceActivation::POLL_INTERVAL_SECONDS);
 });
 

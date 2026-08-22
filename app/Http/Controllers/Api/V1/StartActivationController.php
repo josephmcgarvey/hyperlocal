@@ -42,7 +42,7 @@ class StartActivationController extends Controller
             'data' => [
                 'device_code' => $deviceCode,
                 'user_code' => $activation->user_code,
-                'verification_uri' => rtrim(config('app.url'), '/').'/admin/activate',
+                'verification_uri' => rtrim(config('app.url'), '/').'/activate',
                 'expires_in' => DeviceActivation::LIFETIME_MINUTES * 60,
                 'interval' => DeviceActivation::POLL_INTERVAL_SECONDS,
             ],

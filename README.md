@@ -88,7 +88,7 @@ Create the first operator:
 php artisan make:filament-user
 ```
 
-Then sign in at `/admin`.
+Then sign in at the site root.
 
 `migrate --seed` builds a demo network (`100.100.0.0/24`) with three devices and
 prints a one-use enrollment token. It also creates

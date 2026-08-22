@@ -35,7 +35,7 @@ There is nothing to paste in. The machine prints a short code:
 ```
 To add this machine, open:
 
-    https://your-control-plane/admin/activate
+    https://your-control-plane/activate
 
 and enter this code:
 

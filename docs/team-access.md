@@ -104,7 +104,7 @@ secret, so it is safe to send over chat or email.
 > ```
 > To add this machine, open:
 >
->     https://hyperlocal-production-6av4he.laravel.cloud/admin/activate
+>     https://hyperlocal-production-6av4he.laravel.cloud/activate
 >
 > and enter this code:
 >

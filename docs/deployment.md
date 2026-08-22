@@ -188,7 +188,7 @@ This is how you regain access if you lock yourself out.
 > every deployment and reset the password each time. Run it once after the first
 > successful deployment, then remove the environment variables.
 
-You can now sign in at `https://hyperlocal.yourdomain.com/admin`.
+You can now sign in at `https://hyperlocal.yourdomain.com`.
 
 ## A note on scale-to-zero
 

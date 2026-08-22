@@ -33,8 +33,22 @@ beforeEach(function () {
 */
 
 it('requires authentication to reach the panel', function () {
-    $this->get('/admin')->assertRedirect();
+    $this->get('/')->assertRedirect('/login');
 });
+
+it('serves the panel from the root, with no site in front of it', function () {
+    // The panel used to sit at /admin behind Laravel's welcome page. There is
+    // no public site, so the root is the panel and nothing else answers there.
+    $this->actingAs(User::factory()->admin()->create());
+
+    $this->get('/')->assertOk()->assertSee('Hyperlocal', escape: false);
+});
+
+it('keeps the installer paths clear of the panel', function (string $path) {
+    // These sit alongside the panel at the root rather than inside it, so a
+    // resource slug must never shadow one of them.
+    $this->get($path)->assertOk();
+})->with(['/install.sh', '/install.ps1']);
 
 it('renders each list page for an operator', function (string $page) {
     $this->actingAs(User::factory()->operator()->create());
@@ -313,7 +327,7 @@ it('keeps its name even if APP_NAME is changed', function () {
 });
 
 it('shows the product name on the sign-in page', function () {
-    $this->get('/admin/login')
+    $this->get('/login')
         ->assertOk()
         ->assertSee('Hyperlocal', escape: false);
 });
@@ -323,7 +337,7 @@ it('renders the logo inline rather than as an image', function () {
     // legible in both themes when it is inlined into the page. Filament wraps
     // a string logo in <img>, where currentColor has nothing to resolve
     // against and the mark renders black on the dark theme's dark ground.
-    $response = $this->get('/admin/login')->assertOk();
+    $response = $this->get('/login')->assertOk();
 
     $response->assertSee('<svg', escape: false)
         ->assertSee('fill="currentColor"', escape: false)
@@ -333,7 +347,7 @@ it('renders the logo inline rather than as an image', function () {
 it('keeps the product name as the logo\'s accessible name', function () {
     // The logo replaces the brand name visually, so the name has to survive
     // somewhere a screen reader will reach.
-    $this->get('/admin/login')
+    $this->get('/login')
         ->assertOk()
         ->assertSee('aria-label="Hyperlocal"', escape: false);
 });

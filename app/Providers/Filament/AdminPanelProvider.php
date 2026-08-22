@@ -27,7 +27,10 @@ class AdminPanelProvider extends PanelProvider
         return $panel
             ->default()
             ->id('admin')
-            ->path('admin')
+            // Mounted at the root: there is no public site to share the
+            // domain with, and putting the only interface behind /admin gave
+            // the impression something else lived in front of it.
+            ->path('')
 
             // Stated here rather than left to APP_NAME so the interface keeps
             // its name even if that environment variable is changed. The logo

@@ -406,7 +406,7 @@ email address you just used.
 php artisan tinker --execute="App\Models\User::where('email','you@example.com')->update(['role'=>'admin']);"
 ```
 
-Open **https://hyperlocal.yourdomain.com/admin** in a browser and sign in.
+Open **https://hyperlocal.yourdomain.com** in a browser and sign in.
 
 The control plane is now complete.
 

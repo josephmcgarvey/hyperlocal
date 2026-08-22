@@ -4,9 +4,16 @@ use App\Http\Controllers\AgentDownloadController;
 use App\Http\Controllers\InstallScriptController;
 use Illuminate\Support\Facades\Route;
 
-Route::get('/', function () {
-    return view('welcome');
-});
+/*
+|--------------------------------------------------------------------------
+| Web routes
+|--------------------------------------------------------------------------
+|
+| The admin panel is mounted at the root by AdminPanelProvider, so there is no
+| route for `/` here. What follows are the paths the installer needs, which sit
+| alongside the panel rather than inside it.
+|
+*/
 
 /*
 |--------------------------------------------------------------------------
