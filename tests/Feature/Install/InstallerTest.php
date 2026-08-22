@@ -189,3 +189,41 @@ it('lists what the release does publish when the build is missing', function () 
 
     expect($response->json('message'))->toContain('hyperlocal-agent-darwin-arm64');
 });
+
+/*
+|--------------------------------------------------------------------------
+| The relay build
+|--------------------------------------------------------------------------
+|
+| Served the same way as the agent, so a server that needs a relay does not
+| also need a credential for the repository it comes from.
+|
+*/
+
+it('serves the relay build', function () {
+    configureReleases();
+    fakeRelease('hyperlocal-relay-linux-amd64');
+
+    $this->get('/relay/download/linux-amd64')
+        ->assertRedirect('https://objects.example/signed/hyperlocal-agent');
+});
+
+it('offers no relay build for a platform it is not published for', function (string $platform) {
+    // The relay wants a public address and a stable host, which is not a
+    // description of a laptop, so it is built for Linux only.
+    configureReleases();
+
+    $this->get('/relay/download/'.$platform)->assertNotFound();
+})->with(['darwin-arm64', 'windows-amd64']);
+
+it('keeps the two components apart', function () {
+    configureReleases();
+
+    // Only the agent asset is published here, so asking for a relay must not
+    // quietly hand back an agent.
+    fakeRelease('hyperlocal-agent-linux-amd64');
+
+    $response = $this->getJson('/relay/download/linux-amd64')->assertNotFound();
+
+    expect($response->json('message'))->toContain('hyperlocal-relay-linux-amd64');
+});

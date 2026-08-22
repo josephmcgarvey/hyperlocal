@@ -36,18 +36,26 @@ use Symfony\Component\HttpKernel\Exception\HttpException;
 class AgentDownloadController extends Controller
 {
     /**
-     * Builds the release workflow publishes. Also an allow-list: the value
-     * reaches an asset name, so it must never be free text.
+     * Builds the release workflow publishes, per component. Also an allow-list:
+     * both values reach an asset name, so neither may be free text.
+     *
+     * The relay is Linux-only. It wants a public address and a stable host,
+     * which is not a description of a laptop.
      */
     private const PLATFORMS = [
-        'linux-amd64', 'linux-arm64',
-        'darwin-amd64', 'darwin-arm64',
-        'windows-amd64', 'windows-arm64',
+        'agent' => [
+            'linux-amd64', 'linux-arm64',
+            'darwin-amd64', 'darwin-arm64',
+            'windows-amd64', 'windows-arm64',
+        ],
+        'relay' => [
+            'linux-amd64', 'linux-arm64',
+        ],
     ];
 
-    public function __invoke(Request $request, string $platform): RedirectResponse
+    public function __invoke(Request $request, string $platform, string $component = 'agent'): RedirectResponse
     {
-        if (! in_array($platform, self::PLATFORMS, true)) {
+        if (! in_array($platform, self::PLATFORMS[$component] ?? [], true)) {
             abort(404);
         }
 
@@ -55,11 +63,11 @@ class AgentDownloadController extends Controller
         $token = SystemSetting::read('agent.github_token');
 
         if (blank($repository) || blank($token)) {
-            throw new HttpException(424, 'Agent downloads are not configured. Set the release repository and access token under System settings, Agents.');
+            throw new HttpException(424, 'Downloads are not configured. Set the release repository and access token under System settings, Agents.');
         }
 
         $tag = SystemSetting::read('agent.release_tag') ?: 'latest';
-        $name = 'hyperlocal-agent-'.$platform.(str_starts_with($platform, 'windows-') ? '.exe' : '');
+        $name = "hyperlocal-{$component}-{$platform}".(str_starts_with($platform, 'windows-') ? '.exe' : '');
 
         return redirect()->away($this->assetUrl($repository, $token, $tag, $name));
     }

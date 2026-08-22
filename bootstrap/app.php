@@ -28,6 +28,6 @@ return Application::configure(basePath: dirname(__DIR__))
         // browser, so a failure there has to arrive as a message the script can
         // show rather than an HTML error page.
         $exceptions->shouldRenderJsonWhen(
-            fn (Request $request) => $request->is('api/*') || $request->is('agent/download/*'),
+            fn (Request $request) => $request->is('api/*') || $request->is('*/download/*'),
         );
     })->create();

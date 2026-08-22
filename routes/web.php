@@ -21,8 +21,9 @@ use Illuminate\Support\Facades\Route;
 |--------------------------------------------------------------------------
 |
 | Public by necessity: these run on a machine that has no credential yet. The
-| scripts disclose only this host's own URL. The download itself still requires
-| a usable enrollment token, so a private repository's builds stay private.
+| scripts disclose only this host's own URL. The downloads are client programs
+| carrying no credentials, so they need none either — what stays private is the
+| repository, and the token for it never leaves the control plane.
 |
 | Throttled because both are unauthenticated and the download costs an outbound
 | GitHub call.
@@ -33,4 +34,9 @@ Route::middleware('throttle:installer')->group(function () {
     Route::get('/install.sh', [InstallScriptController::class, 'shell']);
     Route::get('/install.ps1', [InstallScriptController::class, 'powershell']);
     Route::get('/agent/download/{platform}', AgentDownloadController::class);
+
+    // The relay is fetched the same way, so a server that needs one does not
+    // also need a credential for the repository it comes from.
+    Route::get('/relay/download/{platform}', AgentDownloadController::class)
+        ->defaults('component', 'relay');
 });
