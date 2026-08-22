@@ -1,4 +1,5 @@
 import QRCode from 'qrcode'
+import { x25519 } from '@noble/curves/ed25519.js'
 
 /**
  * Builds a WireGuard configuration for a device that cannot run the agent.
@@ -17,10 +18,6 @@ document.addEventListener('alpine:init', () => {
         hostname: '',
         address: '',
 
-        get supported() {
-            return typeof crypto !== 'undefined' && !!crypto.subtle
-        },
-
         async generate() {
             this.state = 'working'
             this.error = ''
@@ -31,6 +28,13 @@ document.addEventListener('alpine:init', () => {
                 // Returns the configuration with a placeholder for the private
                 // key. The server cannot fill it in; it has never seen it.
                 const result = await this.$wire.register(publicKey)
+
+                // An incomplete form fails validation server-side and returns
+                // nothing. Without this the next line throws on undefined and
+                // reports a type error instead of what actually happened.
+                if (! result?.config) {
+                    throw new Error('The form is incomplete. Fill in the network and hostname, then try again.')
+                }
 
                 this.config = result.config.replace(result.placeholder, privateKey)
                 this.hostname = result.hostname
@@ -48,6 +52,11 @@ document.addEventListener('alpine:init', () => {
                 // address allocated to a config nobody has.
                 this.error = e?.message ?? String(e)
                 this.state = 'failed'
+
+                // Kept for the console too: the message shown on the page is
+                // deliberately short, and a stack is what makes an unexpected
+                // failure diagnosable without reproducing it.
+                console.error('[hyperlocal] generating a configuration failed', e)
             }
         },
 
@@ -79,19 +88,18 @@ document.addEventListener('alpine:init', () => {
 /**
  * An X25519 pair in the base64 form WireGuard uses.
  *
- * PKCS#8 wraps the 32-byte scalar in a fixed DER header, so the key is the last
- * 32 bytes. WebCrypto offers no raw export for a private key, which is why the
- * slice is necessary rather than merely convenient.
+ * Done in JavaScript rather than through WebCrypto's X25519, which is recent
+ * enough that support varies by browser version — and a key generator that
+ * works on the machine it was written on and not on an operator's is worse
+ * than useless. The randomness still comes from the platform: this derives a
+ * public key from bytes crypto.getRandomValues produced.
  */
 async function generateKeyPair() {
-    const pair = await crypto.subtle.generateKey({ name: 'X25519' }, true, ['deriveBits'])
-
-    const rawPublic = await crypto.subtle.exportKey('raw', pair.publicKey)
-    const pkcs8Private = await crypto.subtle.exportKey('pkcs8', pair.privateKey)
+    const privateKey = x25519.utils.randomSecretKey()
 
     return {
-        publicKey: base64(new Uint8Array(rawPublic)),
-        privateKey: base64(new Uint8Array(pkcs8Private).slice(-32)),
+        publicKey: base64(x25519.getPublicKey(privateKey)),
+        privateKey: base64(privateKey),
     }
 }
 

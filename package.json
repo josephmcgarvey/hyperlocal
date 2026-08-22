@@ -14,6 +14,7 @@
         "vite": "^8.0.0"
     },
     "dependencies": {
+        "@noble/curves": "^2.3.0",
         "qrcode": "^1.5.4"
     }
 }

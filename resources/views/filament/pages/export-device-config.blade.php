@@ -5,18 +5,13 @@
         <div class="mt-6 flex items-center gap-3">
             <x-filament::button
                 x-on:click="generate()"
-                x-bind:disabled="state === 'working' || ! supported"
+                x-bind:disabled="state === 'working'"
                 icon="heroicon-o-qr-code"
             >
                 <span x-show="state !== 'working'">Generate configuration</span>
                 <span x-show="state === 'working'" x-cloak>Generating…</span>
             </x-filament::button>
 
-            <template x-if="! supported">
-                <span class="text-sm text-danger-600 dark:text-danger-400">
-                    This browser cannot generate X25519 keys. Use a current version of Safari, Chrome or Firefox.
-                </span>
-            </template>
         </div>
 
         <template x-if="state === 'failed'">
