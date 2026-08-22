@@ -7,6 +7,10 @@ paths are prefixed with `/api/v1`. Every request and response is JSON; send
 Peer maps are compiled from ACL policy — see [Peer maps](#peer-maps). Applying
 that configuration on the device is the agent's job.
 
+This document is the endpoint reference. For how the endpoints fit together —
+the join sequence, the steady-state loop, and what the agent does with a peer
+map once it has one — read [`architecture.md`](architecture.md).
+
 ## Authentication
 
 Two different credentials are involved.

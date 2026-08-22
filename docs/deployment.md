@@ -15,7 +15,9 @@ The **single VPS** arrangement is documented step by step in
 [`getting-started.md`](getting-started.md), Part 1. Everything below this line
 describes the split arrangement.
 
-Each step names the machine or interface on which it is performed.
+Each step names the machine or interface on which it is performed. For what
+each component does and why the relay cannot be hosted alongside the control
+plane, see [`architecture.md`](architecture.md).
 
 ---
 

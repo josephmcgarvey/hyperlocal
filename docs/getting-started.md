@@ -8,6 +8,10 @@ can reach one another directly and privately from any location.
 Allow approximately one hour for the server and approximately ten minutes for
 each machine you add.
 
+This document tells you what to do. [`architecture.md`](architecture.md) tells
+you how the system works, in diagrams; read it if you would rather understand
+the mechanism before following the steps.
+
 ## How to read this document
 
 Every step begins with a line naming the machine on which you perform it. The

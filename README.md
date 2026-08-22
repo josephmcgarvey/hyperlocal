@@ -12,6 +12,10 @@ phases, and [`docs/api-v1.md`](docs/api-v1.md) documents the agent protocol.
 
 ## Architecture
 
+[`docs/architecture.md`](docs/architecture.md) explains how the whole system
+fits together, with diagrams of the two planes, the device-code join sequence,
+how a direct path is chosen over a relayed one, and the relay's wire format.
+
 The control plane is deliberately not in the data path:
 
 | Layer | Responsibility |

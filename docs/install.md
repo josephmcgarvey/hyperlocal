@@ -8,7 +8,9 @@ scripts. For a step-by-step walkthrough that assumes no prior knowledge, read
 For the specific case of reaching a machine at home and closing the SSH port on
 your router, see [`home-server.md`](home-server.md). For letting other people
 reach a server, see [`team-access.md`](team-access.md). For guidance on where to
-host the control plane and the relay, see [`deployment.md`](deployment.md).
+host the control plane and the relay, see [`deployment.md`](deployment.md). For
+what the agent is actually doing while it runs, see
+[`architecture.md`](architecture.md).
 
 Each section below names the machine on which its steps are performed. Unless
 stated otherwise, the machine is the client that is joining the network.
