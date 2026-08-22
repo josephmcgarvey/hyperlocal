@@ -14,6 +14,7 @@ use Filament\Pages\Page;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
+use Illuminate\Validation\ValidationException;
 use UnitEnum;
 
 /**
@@ -70,6 +71,7 @@ class ExportDeviceConfig extends Page
 
                         TextInput::make('hostname')
                             ->required()
+                            ->live(onBlur: true)
                             ->maxLength(253)
                             ->placeholder('ipad')
                             ->helperText('How this device is listed. It is not resolved as a name.'),
@@ -77,6 +79,7 @@ class ExportDeviceConfig extends Page
                         Select::make('tags')
                             ->label('Tags')
                             ->multiple()
+                            ->live()
                             ->options(fn (callable $get) => Tag::query()
                                 ->when($get('network_id'), fn ($q, $id) => $q->where('network_id', $id))
                                 ->pluck('name', 'slug'))
@@ -84,6 +87,7 @@ class ExportDeviceConfig extends Page
 
                         TextInput::make('ssh_user')
                             ->label('SSH user')
+                            ->live(onBlur: true)
                             ->rule(new SshUsername)
                             ->maxLength(64)
                             ->helperText('Optional. Used only to build the copyable commands on the device page.'),
@@ -105,7 +109,16 @@ class ExportDeviceConfig extends Page
      */
     public function register(string $publicKey, RegisterAgentlessDevice $action, WireGuardConfig $config): array
     {
-        $state = $this->form->getState();
+        try {
+            $state = $this->form->getState();
+        } catch (ValidationException $exception) {
+            // Returned rather than thrown. An exception here resolves the
+            // browser's call to nothing, which tells it only that something
+            // went wrong — not which field, and not whether the value ever
+            // arrived. Naming them distinguishes an empty form from one whose
+            // state never reached the server.
+            return ['errors' => collect($exception->errors())->flatten()->values()->all()];
+        }
 
         $device = $action->handle(
             network: Network::findOrFail($state['network_id']),

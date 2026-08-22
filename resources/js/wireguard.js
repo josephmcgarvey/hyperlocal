@@ -29,11 +29,15 @@ document.addEventListener('alpine:init', () => {
                 // key. The server cannot fill it in; it has never seen it.
                 const result = await this.$wire.register(publicKey)
 
-                // An incomplete form fails validation server-side and returns
-                // nothing. Without this the next line throws on undefined and
-                // reports a type error instead of what actually happened.
+                // The server names what it rejected rather than failing
+                // silently, so the message says which field rather than that
+                // something, somewhere, was wrong.
+                if (result?.errors?.length) {
+                    throw new Error(result.errors.join(' '))
+                }
+
                 if (! result?.config) {
-                    throw new Error('The form is incomplete. Fill in the network and hostname, then try again.')
+                    throw new Error('The control plane returned nothing. Check the browser console and the application log.')
                 }
 
                 this.config = result.config.replace(result.placeholder, privateKey)

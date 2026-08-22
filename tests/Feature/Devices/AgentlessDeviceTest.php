@@ -216,3 +216,16 @@ it('renders the export page for an operator', function () {
 
     Livewire\Livewire::test(ExportDeviceConfig::class)->assertOk();
 });
+
+it('names the fields it rejected instead of returning nothing', function () {
+    // A thrown ValidationException resolves the browser's call to nothing,
+    // which told it only that something had gone wrong. Naming the fields is
+    // what distinguishes an empty form from one whose state never arrived.
+    $this->actingAs(User::factory()->admin()->create());
+
+    Livewire\Livewire::test(ExportDeviceConfig::class)
+        ->call('register', wireGuardPublicKey())
+        ->assertOk()
+        ->assertReturned(fn (array $payload) => isset($payload['errors'])
+            && collect($payload['errors'])->contains(fn ($m) => str_contains(strtolower($m), 'hostname')));
+});
