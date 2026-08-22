@@ -384,30 +384,32 @@ Encrypt certificate for it, and add the following configuration under the web
 app's **Nginx Config → Custom Nginx Config**, at the location level.
 
 ```nginx
-location /health {
+location /PREFIX/health {
     proxy_pass http://127.0.0.1:3479/health;
     proxy_set_header Host $host;
-
-    # These endpoints expose statistics only and offer no control surface,
-    # but there is no reason to publish them.
-    allow 203.0.113.0/24;   # replace with Laravel Cloud's outbound IPs
-    deny all;
 }
 
-location /sessions {
-    proxy_pass http://127.0.0.1:3479/sessions;
-    proxy_set_header Host $host;
-
-    allow 203.0.113.0/24;
-    deny all;
+location / {
+    return 404;
 }
 ```
 
-Laravel Cloud publishes the outbound addresses from which it makes requests. Take
-the current list from the Cloud documentation and enter those addresses in the
-`allow` lines. If you would prefer not to maintain an allowlist, you may remove
-the `allow` and `deny` pair, since these endpoints expose counters and public
-keys rather than secrets, but maintaining the allowlist costs very little.
+Replace `PREFIX` with a long random string, generated with
+`openssl rand -hex 16`, and set the relay health URL in system settings to
+`https://relay.example.com/PREFIX`. The control plane appends `/health` itself.
+
+That unguessable prefix is what protects the endpoint. The alternative is an
+allowlist of the platform's outbound addresses, which has to be maintained and
+fails silently when it drifts — the panel simply stops showing relay status and
+nothing says why.
+
+Only `/health` is published. It returns counters — sessions, bytes relayed,
+packets dropped — and no identifiers, which is all the panel consumes.
+
+> **Do not publish `/sessions`.** It lists every connected device's public key,
+> when it was last seen, and how much it has transferred: a roster of who is on
+> your network and how much they move. Nothing reads it remotely, and it stays
+> reachable on the loopback interface for anyone with shell access to the relay.
 
 **Nginx is not in the UDP path.** It fronts only the HTTP health endpoint. The
 relay's tunnel traffic is sent directly to UDP port 3478 on the server's public
