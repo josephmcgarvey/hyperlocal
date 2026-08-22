@@ -89,6 +89,33 @@ machine goes from nothing to a working tunnel with no panel step at all.
 The rest of this document covers installing from a checkout, which is what you
 want when building the agent yourself.
 
+## Keeping agents up to date
+
+**Perform this step on:** each machine.
+
+Re-run the installer with no token. The device keeps its identity, address and
+keys; only the binary and the service definition are replaced.
+
+```bash
+curl -fsSL https://your-control-plane/install.sh | sudo sh
+```
+
+To see which machines are behind, set **Minimum agent version** under
+**Administration → System settings → Agents**. Devices reporting an older
+version are badged on the device list, and a filter there shows only those. The
+badge clears when the agent next heartbeats with its new version, usually within
+a minute of upgrading.
+
+A device with no version reported is never badged. That is not an oversight:
+anything joined by exported configuration runs no agent and will never report
+one, and flagging those daily would teach you to ignore the badge that matters.
+
+Version comparison tolerates what agents actually report. A release stamps
+`v0.4.0`, a build two commits past that tag stamps `v0.4.0-2-g5694680-dirty`,
+and a local build stamps `dev`. The leading `v` and anything after the first
+hyphen are ignored, so a build past a tag does not count as behind it, and a
+`dev` build is never flagged.
+
 ## Devices that cannot run the agent
 
 A tablet, a phone or a router speaks WireGuard but has nowhere to put a daemon.
@@ -412,9 +439,10 @@ path. Either forward a UDP port at one end, or enable the relay.
 
 **Perform this step on:** each client machine.
 
-Run the install script again, omitting `--token`. The device retains its
-identity, its address and its keys; only the binary and the service definition
-are replaced.
+Run the install script again, omitting `--token`, exactly as
+[Keeping agents up to date](#keeping-agents-up-to-date) describes for the hosted
+installer. The device retains its identity, its address and its keys; only the
+binary and the service definition are replaced.
 
 ## Removing a device
 

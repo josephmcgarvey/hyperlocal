@@ -266,20 +266,15 @@ sudo mkdir -p /opt/hyperlocal-relay
 cd /opt/hyperlocal-relay
 
 sudo curl -fsSL -o hyperlocal-relay \
-  https://github.com/josephmcgarvey/hyperlocal-control/releases/download/v0.4.0/hyperlocal-relay-linux-amd64
+  https://hyperlocal.yourdomain.com/relay/download/linux-amd64
 
 sudo chmod +x hyperlocal-relay
 ```
 
-Because this repository is private, an unauthenticated download will fail. Use
-the GitHub CLI instead.
-
-```bash
-sudo gh release download v0.4.0 \
-  --repo josephmcgarvey/hyperlocal-control \
-  --pattern 'hyperlocal-relay-linux-amd64' \
-  --output /opt/hyperlocal-relay/hyperlocal-relay
-```
+The control plane serves the build, resolving it from the release repository
+configured under **System settings → Agents**. So a relay host needs no
+credential for that repository, and the token stays where it was already
+trusted.
 
 ## 2. Store the shared secret
 
@@ -304,14 +299,23 @@ sudo tee /opt/hyperlocal-relay/run.sh > /dev/null <<'EOF'
 # never appears in `ps` output, which every user on the machine can read.
 set -euo pipefail
 export HYPERLOCAL_RELAY_SECRET="$(cat /opt/hyperlocal-relay/secret)"
-exec /opt/hyperlocal-relay/hyperlocal-relay --listen 0.0.0.0:3478 --health 127.0.0.1:3479
+exec /opt/hyperlocal-relay/hyperlocal-relay --listen 0.0.0.0:3478 --health 0.0.0.0:3479
 EOF
 
 sudo chmod 755 /opt/hyperlocal-relay/run.sh
 ```
 
-The relay listens for tunnel traffic on UDP port 3478 and exposes an HTTP health
-endpoint on the loopback interface only.
+The relay listens for tunnel traffic on UDP port 3478 and exposes an HTTP
+health endpoint on 3479.
+
+> **Port 3479 must never be opened in the firewall.** The health endpoint is
+> bound to every interface because a containerised web server cannot reach the
+> host's loopback — see step 5 — so the firewall is the only thing keeping it
+> private. `/sessions` lives on that port and lists every connected device's
+> public key.
+>
+> Bind it to `127.0.0.1:3479` instead if the web server runs on the host, which
+> is tighter and needs no firewall rule to be right.
 
 ## 3. Run the relay as a Supervisor job
 
@@ -338,12 +342,21 @@ The job runs as `root` because binding port 3478 requires privilege, that port
 being below 1024. If you would prefer not to run the relay as `root`, use a port
 above 1024 and set the relay endpoint in the admin panel accordingly.
 
-Confirm that the relay has started by querying its health endpoint from the relay
-server. The response is JSON containing `"status":"ok"` together with a set of
-counters, all of which are zero on a newly started relay.
+Confirm that the relay has started by querying its health endpoint from the
+relay server. The response is JSON containing `"status":"ok"` together with a
+set of counters, all of which are zero on a newly started relay.
 
 ```bash
 curl -s http://127.0.0.1:3479/health
+sudo ss -lntp | grep 3479
+```
+
+Then confirm from anywhere else that the same port is **not** reachable. A
+timeout is the result you want; anything that answers means the firewall
+permits a port that serves your device roster.
+
+```bash
+curl -s -m 5 -o /dev/null -w '%{http_code}\n' http://YOUR-RELAY-ADDRESS:3479/health
 ```
 
 ## 4. Open the firewall
@@ -385,7 +398,10 @@ app's **Nginx Config → Custom Nginx Config**, at the location level.
 
 ```nginx
 location /PREFIX/health {
-    proxy_pass http://127.0.0.1:3479/health;
+    # `host` rather than 127.0.0.1: on a containerised server the web server
+    # runs in a container, whose loopback is not the host's, and proxying to
+    # 127.0.0.1 returns 502 with the relay running perfectly well beside it.
+    proxy_pass http://host:3479/health;
     proxy_set_header Host $host;
 }
 
@@ -393,6 +409,11 @@ location / {
     return 404;
 }
 ```
+
+On a server where the web server runs on the host rather than in a container,
+use `127.0.0.1:3479` in both this block and the launcher, and nothing needs to
+listen on a public interface.
+
 
 Replace `PREFIX` with a long random string, generated with
 `openssl rand -hex 16`, and set the relay health URL in system settings to
@@ -475,8 +496,9 @@ Invoke-WebRequest -OutFile hyperlocal-agent.exe `
   https://github.com/josephmcgarvey/hyperlocal-control/releases/download/v0.4.0/hyperlocal-agent-windows-amd64.exe
 ```
 
-Because this repository is private, use `gh release download` instead of an
-unauthenticated request, or publish the release assets alone.
+Machines do not fetch from the repository directly. The installer downloads
+through the control plane, which resolves the asset on the device's behalf, so
+no machine needs a credential for a private repository.
 
 From that point, follow [`getting-started.md`](getting-started.md) Part 3 exactly
 as written. Only the source of the binary differs.
