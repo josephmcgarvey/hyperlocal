@@ -90,13 +90,13 @@ secret, so it is safe to send over chat or email.
 > Install the agent by running one command. On Linux or macOS:
 >
 > ```bash
-> curl -fsSL https://hyperlocal-production-6av4he.laravel.cloud/install.sh | sudo sh
+> curl -fsSL https://hyperlocal.joemcgarvey.com/install.sh | sudo sh
 > ```
 >
 > On Windows, from a PowerShell window opened as Administrator:
 >
 > ```powershell
-> irm https://hyperlocal-production-6av4he.laravel.cloud/install.ps1 | iex
+> irm https://hyperlocal.joemcgarvey.com/install.ps1 | iex
 > ```
 >
 > It will print a short code and wait, like this:
@@ -104,7 +104,7 @@ secret, so it is safe to send over chat or email.
 > ```
 > To add this machine, open:
 >
->     https://hyperlocal-production-6av4he.laravel.cloud/activate
+>     https://hyperlocal.joemcgarvey.com/activate
 >
 > and enter this code:
 >
