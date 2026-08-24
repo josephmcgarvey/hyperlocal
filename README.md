@@ -251,6 +251,8 @@ remains on the roadmap.
 
 ## Licence
 
-Copyright (c) 2026 Joseph McGarvey. All rights reserved. This software is
-proprietary; see [`LICENSE`](LICENSE). Third-party dependencies keep their own
-licences and are unaffected.
+Released under the MIT Licence — see [`LICENSE`](LICENSE).
+Copyright (c) 2026 Joseph McGarvey.
+
+Third-party dependencies keep their own licences, recorded in `composer.lock`
+and `package-lock.json`, and are unaffected.
