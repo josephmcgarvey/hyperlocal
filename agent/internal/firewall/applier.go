@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"os/exec"
+	"runtime"
 	"strings"
 )
 
@@ -56,13 +57,50 @@ func runNft(ctx context.Context, script string) error {
 // DryRun prints the ruleset that would be installed and changes nothing.
 type DryRun struct {
 	Out io.Writer
+
+	// OS names the platform to render for. Empty means the one we are running
+	// on, which is what a person diagnosing their own machine wants.
+	OS string
 }
 
 // Apply writes the rendered policy.
+//
+// Rendered for the platform that would actually apply it. Printing one backend
+// everywhere is worse than printing nothing: someone reading nftables output on
+// Windows reasonably concludes the agent is driving the wrong firewall, and
+// goes looking for a fault that is not there.
 func (d *DryRun) Apply(_ context.Context, policy Policy) error {
-	fmt.Fprintf(d.Out, "[dry-run] would install firewall policy:\n%s\n", RenderNftables(policy))
+	goos := d.OS
+	if goos == "" {
+		goos = runtime.GOOS
+	}
+
+	fmt.Fprintf(d.Out, "[dry-run] would install firewall policy (%s):\n%s\n", goos, RenderFor(goos, policy))
 
 	return nil
+}
+
+// RenderFor produces the human-readable ruleset for one platform.
+func RenderFor(goos string, policy Policy) string {
+	switch goos {
+	case "linux":
+		return RenderNftables(policy)
+
+	case "windows":
+		var out strings.Builder
+		for _, command := range RenderNetsh(policy) {
+			out.WriteString(command.String())
+			out.WriteByte('\n')
+		}
+
+		return out.String()
+
+	case "darwin":
+		return RenderPf(policy)
+
+	default:
+		return fmt.Sprintf("enforcing network policy is not supported on %s yet\n", goos)
+	}
 }
 
 // Close does nothing.
