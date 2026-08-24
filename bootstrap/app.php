@@ -14,6 +14,11 @@ return Application::configure(basePath: dirname(__DIR__))
         commands: __DIR__.'/../routes/console.php',
         health: '/up',
     )
+    // Every listener this application has is registered explicitly in
+    // AppServiceProvider. Discovery would register them a second time — a
+    // listener in app/Listeners with a handle* method is picked up by
+    // convention — and a duplicated audit listener writes each event twice.
+    ->withEvents(discover: false)
     ->withMiddleware(function (Middleware $middleware): void {
         // The exe.dev HTTPS proxy terminates TLS before forwarding to Laravel.
         $middleware->trustProxies(at: '*');
