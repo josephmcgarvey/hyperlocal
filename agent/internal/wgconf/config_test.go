@@ -192,7 +192,7 @@ func TestSameSubnetEndpointBeatsAHigherPriorityPublicOne(t *testing.T) {
 	cfg := FromPeerMap(
 		peerMapWith(peer("AAAA", "100.100.0.5",
 			api.Endpoint{Address: "192.168.1.50", Port: 41641, Priority: 0},
-			api.Endpoint{Address: "71.188.126.235", Port: 41641, Priority: 10},
+			api.Endpoint{Address: "203.0.113.7", Port: 41641, Priority: 10},
 		)),
 		"PRIVATE",
 		41641,
@@ -215,7 +215,7 @@ func TestPublicEndpointIsUsedWhenThePeerIsNotLocal(t *testing.T) {
 	cfg := FromPeerMap(
 		peerMapWith(peer("AAAA", "100.100.0.5",
 			api.Endpoint{Address: "192.168.1.50", Port: 41641, Priority: 0},
-			api.Endpoint{Address: "71.188.126.235", Port: 41641, Priority: 10},
+			api.Endpoint{Address: "203.0.113.7", Port: 41641, Priority: 10},
 		)),
 		"PRIVATE",
 		41641,
@@ -223,7 +223,7 @@ func TestPublicEndpointIsUsedWhenThePeerIsNotLocal(t *testing.T) {
 		[]*net.IPNet{mustNet(t, "10.55.0.4/24")},
 	)
 
-	if got := cfg.Peers[0].Endpoint; got != "71.188.126.235:41641" {
+	if got := cfg.Peers[0].Endpoint; got != "203.0.113.7:41641" {
 		t.Errorf("Endpoint = %q, want the observed public address", got)
 	}
 
