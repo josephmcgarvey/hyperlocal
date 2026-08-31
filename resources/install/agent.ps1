@@ -63,19 +63,23 @@ if (-not (Get-Command wg.exe -ErrorAction SilentlyContinue)) {
 # ---------------------------------------------------------------------------
 # The binary
 # ---------------------------------------------------------------------------
-
+#
 # Windows holds a lock on a running executable, so an upgrade cannot simply
 # write over it — the download fails with a file-in-use error partway through.
-# Anything already running is stopped first. Linux needs no equivalent: writing
-# a new inode leaves the running process on the old one.
+# Anything already running has to be stopped first. Linux needs no equivalent:
+# writing a new inode leaves the running process on the old one.
+#
+# That stop is the point after which a failure stops being harmless. The tunnel
+# is its own Windows service and keeps running perfectly without the agent, so
+# an install that gives up after the stop leaves a machine that is reachable,
+# looks healthy, and never heartbeats again — the least visible way this can
+# break. So the work is ordered to keep the agent running through everything
+# that can fail: the download and the enrollment both happen while the old
+# agent is still up, from a binary parked beside the real one. Only the file
+# swap and the task registration run with it stopped, and if even those fail,
+# whatever was running is put back.
 
-if (Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue) {
-    Say 'Stopping the running agent'
-    Stop-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
-}
-
-Get-Process -Name 'hyperlocal-agent' -ErrorAction SilentlyContinue |
-    Stop-Process -Force -ErrorAction SilentlyContinue
+$Staged = Join-Path $InstallDir 'hyperlocal-agent.new.exe'
 
 Say "Downloading the agent from $Server"
 
@@ -85,13 +89,13 @@ $url = "$Server/agent/download/windows-$arch"
 if ($Token) { $url = "$url`?token=$Token" }
 
 try {
-    Invoke-WebRequest -Uri $url -OutFile $Binary -UseBasicParsing
+    Invoke-WebRequest -Uri $url -OutFile $Staged -UseBasicParsing
 }
 catch {
     throw "Could not download the agent from $Server. ($_)"
 }
 
-Unblock-File $Binary
+Unblock-File $Staged
 
 # The state directory holds this device's private key, so it is restricted to
 # SYSTEM and Administrators — inheritance from ProgramData is not enough.
@@ -108,19 +112,28 @@ Set-Acl -Path $StateDir -AclObject $acl
 # Enrol
 # ---------------------------------------------------------------------------
 
-if ($Token) {
-    Say "Enrolling with $Server"
-    & $Binary enroll --server $Server --token $Token --ssh-user $SshUser --state-dir $StateDir
-    if ($LASTEXITCODE -ne 0) { throw 'Enrollment failed.' }
-}
-elseif (Test-Path (Join-Path $StateDir 'state.json')) {
+if (Test-Path (Join-Path $StateDir 'state.json')) {
+    # An identity outranks a token. `enroll` refuses to overwrite one, so
+    # re-running the installer with a token on a machine that had already
+    # joined used to abort the whole install — after the agent was stopped,
+    # which is how a device ends up online and silent. A token offered to a
+    # machine that already belongs to the network is redundant, not an error.
     Say "Already enrolled, keeping this device's identity"
+
+    if ($Token) {
+        Say 'Ignoring HYPERLOCAL_TOKEN: this machine has already joined'
+    }
+}
+elseif ($Token) {
+    Say "Enrolling with $Server"
+    & $Staged enroll --server $Server --token $Token --ssh-user $SshUser --state-dir $StateDir
+    if ($LASTEXITCODE -ne 0) { Remove-Item $Staged -Force -ErrorAction SilentlyContinue; throw 'Enrollment failed.' }
 }
 else {
     # No token and no identity: ask to be let in instead. The agent prints a
     # short code to type into the panel, so nothing secret is copied here.
-    & $Binary activate --server $Server --ssh-user $SshUser --state-dir $StateDir
-    if ($LASTEXITCODE -ne 0) { throw 'Activation failed.' }
+    & $Staged activate --server $Server --ssh-user $SshUser --state-dir $StateDir
+    if ($LASTEXITCODE -ne 0) { Remove-Item $Staged -Force -ErrorAction SilentlyContinue; throw 'Activation failed.' }
 }
 
 # ---------------------------------------------------------------------------
@@ -131,20 +144,52 @@ else {
 # Service Control Manager protocol, and a startup task run as SYSTEM is
 # privileged, automatic and restarted on failure without that dependency.
 
-Say 'Registering the startup task'
+$AgentWasInstalled = [bool] (Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue)
 
-$arguments = "run --apply --interval 1m --interface $Interface --state-dir `"$StateDir`""
+try {
+    if ($AgentWasInstalled) {
+        Say 'Stopping the running agent'
+        Stop-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
+    }
 
-$action    = New-ScheduledTaskAction -Execute $Binary -Argument $arguments
-$trigger   = New-ScheduledTaskTrigger -AtStartup
-$principal = New-ScheduledTaskPrincipal -UserId 'NT AUTHORITY\SYSTEM' -LogonType ServiceAccount -RunLevel Highest
-$settings  = New-ScheduledTaskSettingsSet -RestartCount 999 `
-    -RestartInterval (New-TimeSpan -Minutes 1) -ExecutionTimeLimit ([TimeSpan]::Zero)
+    Get-Process -Name 'hyperlocal-agent' -ErrorAction SilentlyContinue | ForEach-Object {
+        Stop-Process -Id $_.Id -Force -ErrorAction SilentlyContinue
 
-Register-ScheduledTask -TaskName $TaskName -Action $action -Trigger $trigger `
-    -Principal $principal -Settings $settings -Force | Out-Null
+        # The lock on the executable outlives the kill by a moment, and the swap
+        # below fails while it is held.
+        $_ | Wait-Process -Timeout 10 -ErrorAction SilentlyContinue
+    }
 
-Start-ScheduledTask -TaskName $TaskName
+    Move-Item -Path $Staged -Destination $Binary -Force
+
+    Say 'Registering the startup task'
+
+    $arguments = "run --apply --interval 1m --interface $Interface --state-dir `"$StateDir`""
+
+    $action    = New-ScheduledTaskAction -Execute $Binary -Argument $arguments
+    $trigger   = New-ScheduledTaskTrigger -AtStartup
+    $principal = New-ScheduledTaskPrincipal -UserId 'NT AUTHORITY\SYSTEM' -LogonType ServiceAccount -RunLevel Highest
+    $settings  = New-ScheduledTaskSettingsSet -RestartCount 999 `
+        -RestartInterval (New-TimeSpan -Minutes 1) -ExecutionTimeLimit ([TimeSpan]::Zero)
+
+    Register-ScheduledTask -TaskName $TaskName -Action $action -Trigger $trigger `
+        -Principal $principal -Settings $settings -Force | Out-Null
+
+    Start-ScheduledTask -TaskName $TaskName
+}
+catch {
+    # Never exit with the agent stopped. Restarting the old task is worth doing
+    # even if it is the old binary: an agent reporting its previous version is
+    # visible in the panel, and a missing one is not.
+    if ($AgentWasInstalled) {
+        Say 'Install failed. Restarting the agent that was already here'
+        Start-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
+    }
+
+    Remove-Item $Staged -Force -ErrorAction SilentlyContinue
+
+    throw
+}
 
 Write-Host ''
 Say 'Installed.'

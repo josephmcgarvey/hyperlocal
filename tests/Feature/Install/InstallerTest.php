@@ -46,6 +46,32 @@ it('serves an install script with this control plane baked in', function (string
         ->not->toContain('__SERVER_URL__');
 })->with(['/install.sh', '/install.ps1']);
 
+it('keeps an existing identity when a token is supplied as well', function (string $path, string $enrol) {
+    // Both installers tested the token first, and the agent refuses to replace
+    // an identity it already has — so re-running with a token on a machine that
+    // had already joined aborted the install. On Windows that abort landed
+    // after the agent had been stopped, and because the WireGuard tunnel is its
+    // own service the machine stayed reachable while never heartbeating again.
+    $script = $this->get($path)->assertOk()->getContent();
+
+    expect(strpos($script, 'state.json'))->toBeLessThan(strpos($script, $enrol));
+})->with([
+    'shell' => ['/install.sh', '"$BIN" enroll'],
+    'powershell' => ['/install.ps1', '$Staged enroll'],
+]);
+
+it('does not stop the Windows agent until everything that can fail has run', function () {
+    // The stop is the point of no return: the tunnel outlives the agent, so a
+    // failure after it produces a device that looks online and reports nothing.
+    // Downloading and enrolling therefore happen first, from a staged binary,
+    // while the old agent is still running.
+    $script = $this->get('/install.ps1')->assertOk()->getContent();
+
+    expect(strpos($script, 'Stop-ScheduledTask'))
+        ->toBeGreaterThan(strpos($script, 'Invoke-WebRequest'))
+        ->toBeGreaterThan(strpos($script, '$Staged enroll'));
+});
+
 it('does not let an installer be cached, since it carries the host URL', function () {
     $this->get('/install.sh')->assertOk();
 

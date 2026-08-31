@@ -857,6 +857,29 @@ corrects.
 sudo chown -R www-data:www-data /var/www/hyperlocal-control/storage
 ```
 
+### A machine is reachable but its last heartbeat never updates
+
+The tunnel and the agent are separate. On Windows the tunnel is a service
+installed by `wireguard.exe /installtunnelservice`, on Linux it is the `wg0`
+interface, and both keep carrying traffic with the agent stopped. A machine you
+can still reach over SSH but which never reports is almost always an agent that
+is not running.
+
+```bash
+sudo systemctl status hyperlocal-agent                          # Linux
+Get-ScheduledTask -TaskName HyperlocalAgent | Get-ScheduledTaskInfo   # Windows
+```
+
+On Windows, `Start-ScheduledTask -TaskName HyperlocalAgent` from an elevated
+prompt restarts it; if the task is missing altogether, re-run the installer.
+Heartbeats arrive every minute, so the panel catches up within about a minute.
+
+If the agent is running and the device still looks stale, check the machine's
+clock. A heartbeat dated earlier than the one already recorded is rejected as a
+replay, so a clock that ran fast once leaves a future timestamp that every later
+heartbeat falls behind. `w32tm /resync` on Windows, or `timedatectl` on Linux,
+sets it right.
+
 ### Inspecting what the agent is doing
 
 Run the command for the platform of the machine you are inspecting.

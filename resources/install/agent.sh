@@ -140,12 +140,20 @@ fi
 # Enrol
 # ---------------------------------------------------------------------------
 
-if [ -n "$TOKEN" ]; then
+if [ -f "$STATE_DIR/state.json" ]; then
+    # An identity outranks a token. `enroll` refuses to overwrite one, so
+    # re-running the installer with a token on a machine that had already
+    # joined aborted the whole install under `set -e`, and the service section
+    # below never ran. A token offered to a machine that already belongs to the
+    # network is redundant, not an error.
+    say "Already enrolled, keeping this device's identity"
+    if [ -n "$TOKEN" ]; then
+        say "Ignoring --token: this machine has already joined"
+    fi
+elif [ -n "$TOKEN" ]; then
     say "Enrolling with $SERVER"
     "$BIN" enroll --server "$SERVER" --token "$TOKEN" \
         --ssh-user "$SSH_USER" --state-dir "$STATE_DIR"
-elif [ -f "$STATE_DIR/state.json" ]; then
-    say "Already enrolled, keeping this device's identity"
 else
     # No token and no identity: ask to be let in instead. The agent prints a
     # short code and waits for an operator to approve it in the panel, so
