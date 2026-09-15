@@ -874,6 +874,14 @@ On Windows, `Start-ScheduledTask -TaskName HyperlocalAgent` from an elevated
 prompt restarts it; if the task is missing altogether, re-run the installer.
 Heartbeats arrive every minute, so the panel catches up within about a minute.
 
+A Windows laptop set up by an earlier version of the installer has one more
+cause: its task was registered with Task Scheduler's defaults, which stop the
+agent when the charger is unplugged and refuse to start it on battery. The
+symptom is a machine that works at home and times out elsewhere, because the
+tunnel keeps pointing at the address it used on your own network. Re-running
+the installer replaces the task with one that runs on battery and restarts the
+agent within five minutes of it stopping, and keeps the device's identity.
+
 If the agent is running and the device still looks stale, check the machine's
 clock. A heartbeat dated earlier than the one already recorded is rejected as a
 replay, so a clock that ran fast once leaves a future timestamp that every later

@@ -141,8 +141,22 @@ else {
 # ---------------------------------------------------------------------------
 #
 # A scheduled task rather than a Windows service: a service must implement the
-# Service Control Manager protocol, and a startup task run as SYSTEM is
-# privileged, automatic and restarted on failure without that dependency.
+# Service Control Manager protocol, and a task run as SYSTEM is privileged and
+# automatic without that dependency.
+#
+# The task is written out as XML rather than assembled from the ScheduledTasks
+# cmdlets, because the cmdlets fill every setting left unspecified with Task
+# Scheduler's defaults, and those defaults suit a chore, not a daemon. Two of
+# them killed agents on laptops: a task will not start on battery, and a running
+# one is stopped the moment the charger comes out. Restart-on-failure does not
+# undo a stop the scheduler made itself, the boot trigger does not fire again
+# until a reboot, and the WireGuard tunnel service carries on with the last
+# configuration it was given — so the machine keeps working at home and times
+# out everywhere else. Every setting the agent depends on is stated here.
+#
+# Two triggers: at boot, and every five minutes from install onward. The second
+# is the safety net. With IgnoreNew it does nothing while the agent is running,
+# and starts it again within five minutes of it stopping for any reason.
 
 $AgentWasInstalled = [bool] (Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue)
 
@@ -162,18 +176,60 @@ try {
 
     Move-Item -Path $Staged -Destination $Binary -Force
 
-    Say 'Registering the startup task'
+    Say 'Registering the agent task'
 
-    $arguments = "run --apply --interval 1m --interface $Interface --state-dir `"$StateDir`""
+    $StartBoundary = (Get-Date).ToString('s')
+    $CommandXml    = [Security.SecurityElement]::Escape($Binary)
+    $ArgumentsXml  = [Security.SecurityElement]::Escape(
+        "run --apply --interval 1m --interface $Interface --state-dir `"$StateDir`"")
 
-    $action    = New-ScheduledTaskAction -Execute $Binary -Argument $arguments
-    $trigger   = New-ScheduledTaskTrigger -AtStartup
-    $principal = New-ScheduledTaskPrincipal -UserId 'NT AUTHORITY\SYSTEM' -LogonType ServiceAccount -RunLevel Highest
-    $settings  = New-ScheduledTaskSettingsSet -RestartCount 999 `
-        -RestartInterval (New-TimeSpan -Minutes 1) -ExecutionTimeLimit ([TimeSpan]::Zero)
+    # S-1-5-18 is LocalSystem. A Duration left out of Repetition repeats forever.
+    $taskXml = @"
+<Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
+  <RegistrationInfo>
+    <Description>Hyperlocal agent: keeps this device's WireGuard tunnel and firewall in step with the control plane.</Description>
+  </RegistrationInfo>
+  <Triggers>
+    <BootTrigger>
+      <Enabled>true</Enabled>
+    </BootTrigger>
+    <TimeTrigger>
+      <Repetition>
+        <Interval>PT5M</Interval>
+        <StopAtDurationEnd>false</StopAtDurationEnd>
+      </Repetition>
+      <StartBoundary>$StartBoundary</StartBoundary>
+      <Enabled>true</Enabled>
+    </TimeTrigger>
+  </Triggers>
+  <Principals>
+    <Principal id="Author">
+      <UserId>S-1-5-18</UserId>
+      <RunLevel>HighestAvailable</RunLevel>
+    </Principal>
+  </Principals>
+  <Settings>
+    <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>
+    <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>
+    <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>
+    <StartWhenAvailable>true</StartWhenAvailable>
+    <Enabled>true</Enabled>
+    <ExecutionTimeLimit>PT0S</ExecutionTimeLimit>
+    <RestartOnFailure>
+      <Interval>PT1M</Interval>
+      <Count>999</Count>
+    </RestartOnFailure>
+  </Settings>
+  <Actions Context="Author">
+    <Exec>
+      <Command>$CommandXml</Command>
+      <Arguments>$ArgumentsXml</Arguments>
+    </Exec>
+  </Actions>
+</Task>
+"@
 
-    Register-ScheduledTask -TaskName $TaskName -Action $action -Trigger $trigger `
-        -Principal $principal -Settings $settings -Force | Out-Null
+    Register-ScheduledTask -TaskName $TaskName -Xml $taskXml -Force | Out-Null
 
     Start-ScheduledTask -TaskName $TaskName
 }

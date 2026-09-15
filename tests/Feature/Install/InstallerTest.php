@@ -72,6 +72,41 @@ it('does not stop the Windows agent until everything that can fail has run', fun
         ->toBeGreaterThan(strpos($script, '$Staged enroll'));
 });
 
+it('registers a Windows agent task that survives a laptop running on battery', function () {
+    // The task was built with the ScheduledTasks cmdlets, which fill anything
+    // unspecified with Task Scheduler's defaults: no start on battery, and stop
+    // when the charger is unplugged. An agent killed that way never came back —
+    // the boot trigger does not refire — while the WireGuard tunnel service kept
+    // its last configuration, so a laptop worked at home and timed out away.
+    $script = $this->get('/install.ps1')->assertOk()->getContent();
+
+    expect($script)->not->toContain('New-ScheduledTaskSettingsSet');
+
+    preg_match('/@"\r?\n(.*?)\r?\n"@/s', $script, $match);
+    expect($match)->not->toBeEmpty();
+
+    // PowerShell expands these when the here-string is evaluated.
+    $xml = preg_replace('/\$[A-Za-z]+/', 'placeholder', $match[1]);
+
+    $document = new DOMDocument;
+    expect($document->loadXML($xml))->toBeTrue();
+
+    $xpath = new DOMXPath($document);
+    $xpath->registerNamespace('t', 'http://schemas.microsoft.com/windows/2004/02/mit/task');
+    $value = fn (string $path) => $xpath->evaluate("string($path)");
+
+    expect($value('//t:Settings/t:DisallowStartIfOnBatteries'))->toBe('false')
+        ->and($value('//t:Settings/t:StopIfGoingOnBatteries'))->toBe('false')
+        ->and($value('//t:Settings/t:MultipleInstancesPolicy'))->toBe('IgnoreNew')
+        ->and($value('//t:Settings/t:ExecutionTimeLimit'))->toBe('PT0S')
+        ->and($value('//t:Principal/t:UserId'))->toBe('S-1-5-18')
+        ->and($xpath->query('//t:BootTrigger')->length)->toBe(1)
+        // The safety net: a repetition with no Duration repeats indefinitely,
+        // and IgnoreNew makes it a no-op while the agent is already running.
+        ->and($value('//t:TimeTrigger/t:Repetition/t:Interval'))->toBe('PT5M')
+        ->and($xpath->query('//t:TimeTrigger/t:Repetition/t:Duration')->length)->toBe(0);
+});
+
 it('does not let an installer be cached, since it carries the host URL', function () {
     $this->get('/install.sh')->assertOk();
 
