@@ -228,7 +228,7 @@ with anything else the server already runs.
 
 | | |
 |---|---|
-| RunCloud server | Client Shared Host (`45.79.177.69`) |
+| RunCloud server | Client Shared Host (`172.104.12.182`) |
 | Operating system | Ubuntu 24.04 |
 | Hardware | 1 vCPU, 2 GB RAM |
 
@@ -394,7 +394,7 @@ the admin panel. Because the relay binds that endpoint to `127.0.0.1`
 deliberately, it must be published through the server's web server.
 
 Point a DNS A record — `relay.mcgstrategic.com`, for this deployment — at
-`45.79.177.69`. Then create a RunCloud web app for that hostname, issue a Let's
+`172.104.12.182`. Then create a RunCloud web app for that hostname, issue a Let's
 Encrypt certificate for it, and add the following configuration under the web
 app's **Nginx Config → Custom Nginx Config**, at the location level.
 
