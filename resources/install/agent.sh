@@ -140,23 +140,58 @@ fi
 # Enrol
 # ---------------------------------------------------------------------------
 
+# An identity outranks a token — but only an identity the control plane still
+# honours. Deleting a device in the panel leaves the machine holding one that can
+# never authenticate again, and simply keeping it is how a machine ends up
+# installed, running and permanently unable to rejoin. `verify` asks the server
+# which case this is, and reports the answer in its exit status.
+identity="none"
+
 if [ -f "$STATE_DIR/state.json" ]; then
-    # An identity outranks a token. `enroll` refuses to overwrite one, so
-    # re-running the installer with a token on a machine that had already
-    # joined aborted the whole install under `set -e`, and the service section
-    # below never ran. A token offered to a machine that already belongs to the
-    # network is redundant, not an error.
+    # `|| probe=$?` because `set -e` would otherwise abort here: a non-zero exit
+    # is this command's answer, not a failure to run it.
+    probe=0
+    "$BIN" verify --server "$SERVER" --state-dir "$STATE_DIR" || probe=$?
+
+    case "$probe" in
+        0) identity="valid" ;;
+        3) identity="rejected" ;;
+        4) identity="revoked" ;;
+        *) identity="unknown" ;;
+    esac
+fi
+
+if [ "$identity" = "valid" ]; then
     say "Already enrolled, keeping this device's identity"
     if [ -n "$TOKEN" ]; then
         say "Ignoring --token: this machine has already joined"
     fi
+elif [ "$identity" = "unknown" ]; then
+    # The control plane could not be reached, so nothing is known about this
+    # identity. Keep it: throwing away a working enrollment because the network
+    # was down once is far worse than leaving the question to the next run.
+    warn "could not reach the control plane to check this identity, so it has been left alone"
+elif [ "$identity" = "revoked" ]; then
+    # Revocation is a decision somebody made. Re-enrolling here would quietly
+    # overturn it, and an installer is the wrong place to overrule an operator.
+    warn "this device has been revoked; delete it in the panel first if you intend this machine to rejoin"
 elif [ -n "$TOKEN" ]; then
+    if [ "$identity" = "rejected" ]; then
+        say "The control plane does not recognise this machine, so it is enrolling again"
+        rm -f "$STATE_DIR/state.json"
+    fi
+
     say "Enrolling with $SERVER"
     "$BIN" enroll --server "$SERVER" --token "$TOKEN" \
         --ssh-user "$SSH_USER" --state-dir "$STATE_DIR"
 else
-    # No token and no identity: ask to be let in instead. The agent prints a
-    # short code and waits for an operator to approve it in the panel, so
+    if [ "$identity" = "rejected" ]; then
+        say "The control plane does not recognise this machine, so it is enrolling again"
+        rm -f "$STATE_DIR/state.json"
+    fi
+
+    # No token and no usable identity: ask to be let in instead. The agent prints
+    # a short code and waits for an operator to approve it in the panel, so
     # nothing secret has to be copied onto this machine.
     "$BIN" activate --server "$SERVER" --ssh-user "$SSH_USER" --state-dir "$STATE_DIR"
 fi

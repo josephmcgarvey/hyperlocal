@@ -23,7 +23,15 @@ $StateDir   = Join-Path $env:ProgramData 'hyperlocal-agent'
 $TaskName   = 'HyperlocalAgent'
 $Binary     = Join-Path $InstallDir 'hyperlocal-agent.exe'
 
-function Say { param($m) Write-Host "==> $m" }
+function Say  { param($m) Write-Host "==> $m" }
+function Warn { param($m) Write-Warning $m }
+
+# PowerShell 7.4 turns a non-zero exit from a native command into a terminating
+# error while $ErrorActionPreference is Stop. That would abort this script at the
+# first `& $Staged ...` that reports something through its exit status, before the
+# explicit checks below could say anything useful. Those checks are the intended
+# error handling.
+$PSNativeCommandUseErrorActionPreference = $false
 
 $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
 $principal = New-Object Security.Principal.WindowsPrincipal($identity)
@@ -112,28 +120,61 @@ Set-Acl -Path $StateDir -AclObject $acl
 # Enrol
 # ---------------------------------------------------------------------------
 
-if (Test-Path (Join-Path $StateDir 'state.json')) {
-    # An identity outranks a token. `enroll` refuses to overwrite one, so
-    # re-running the installer with a token on a machine that had already
-    # joined used to abort the whole install — after the agent was stopped,
-    # which is how a device ends up online and silent. A token offered to a
-    # machine that already belongs to the network is redundant, not an error.
+# An identity outranks a token — but only an identity the control plane still
+# honours. Deleting a device in the panel leaves the machine holding one that can
+# never authenticate again, and simply keeping it is how a machine ends up
+# installed, running and permanently unable to rejoin. `verify` asks the server
+# which case this is, and reports the answer in its exit status.
+$StateFile = Join-Path $StateDir 'state.json'
+$Identity  = 'none'
+
+if (Test-Path $StateFile) {
+    & $Staged verify --server $Server --state-dir $StateDir
+
+    $Identity = switch ($LASTEXITCODE) {
+        0       { 'valid' }
+        3       { 'rejected' }
+        4       { 'revoked' }
+        default { 'unknown' }
+    }
+}
+
+if ($Identity -eq 'valid') {
     Say "Already enrolled, keeping this device's identity"
 
     if ($Token) {
         Say 'Ignoring HYPERLOCAL_TOKEN: this machine has already joined'
     }
 }
-elseif ($Token) {
-    Say "Enrolling with $Server"
-    & $Staged enroll --server $Server --token $Token --ssh-user $SshUser --state-dir $StateDir
-    if ($LASTEXITCODE -ne 0) { Remove-Item $Staged -Force -ErrorAction SilentlyContinue; throw 'Enrollment failed.' }
+elseif ($Identity -eq 'unknown') {
+    # The control plane could not be reached, so nothing is known about this
+    # identity. Keep it: throwing away a working enrollment because the network
+    # was down once is far worse than leaving the question to the next run.
+    Warn 'Could not reach the control plane to check this identity, so it has been left alone.'
+}
+elseif ($Identity -eq 'revoked') {
+    # Revocation is a decision somebody made. Re-enrolling here would quietly
+    # overturn it, and an installer is the wrong place to overrule an operator.
+    Warn 'This device has been revoked. Delete it in the panel first if you intend this machine to rejoin.'
 }
 else {
-    # No token and no identity: ask to be let in instead. The agent prints a
-    # short code to type into the panel, so nothing secret is copied here.
-    & $Staged activate --server $Server --ssh-user $SshUser --state-dir $StateDir
-    if ($LASTEXITCODE -ne 0) { Remove-Item $Staged -Force -ErrorAction SilentlyContinue; throw 'Activation failed.' }
+    if ($Identity -eq 'rejected') {
+        Say 'The control plane does not recognise this machine, so it is enrolling again'
+        Remove-Item $StateFile -Force
+    }
+
+    if ($Token) {
+        Say "Enrolling with $Server"
+        & $Staged enroll --server $Server --token $Token --ssh-user $SshUser --state-dir $StateDir
+        if ($LASTEXITCODE -ne 0) { Remove-Item $Staged -Force -ErrorAction SilentlyContinue; throw 'Enrollment failed.' }
+    }
+    else {
+        # No token and no usable identity: ask to be let in instead. The agent
+        # prints a short code to type into the panel, so nothing secret is
+        # copied onto this machine.
+        & $Staged activate --server $Server --ssh-user $SshUser --state-dir $StateDir
+        if ($LASTEXITCODE -ne 0) { Remove-Item $Staged -Force -ErrorAction SilentlyContinue; throw 'Activation failed.' }
+    }
 }
 
 # ---------------------------------------------------------------------------

@@ -26,13 +26,25 @@ hyperlocal-agent sync --apply
 hyperlocal-agent run --apply --interval 1m
 
 hyperlocal-agent status       # what the agent knows, minus the secrets
+hyperlocal-agent verify       # ask the control plane whether this identity still works
 hyperlocal-agent rotate-key   # new key pair, registered with the control plane
 hyperlocal-agent logout       # surrender this credential
+hyperlocal-agent uninstall    # remove the service, tunnel, rules and identity
 ```
 
 **`--apply` is opt-in.** Without it the agent runs in dry-run and only prints
 the configuration it would install, so running it on a workstation cannot
-reconfigure that machine's networking by accident.
+reconfigure that machine's networking by accident. `uninstall` is the one
+exception: a rehearsed teardown would leave everything in place, so it always
+acts for real.
+
+`verify` answers in its exit status as well as in words, because the installers
+branch on it: `0` the identity works or is awaiting approval, `3` it is not
+recognised and the machine must enrol again, `4` the device was revoked on
+purpose, `1` the control plane could not be reached and nothing was decided. The
+distinction between `3` and `4` is what stops an installer quietly overturning a
+revocation, and `1` is what stops a flaky network costing a machine its
+enrollment.
 
 ## What it stores
 

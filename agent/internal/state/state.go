@@ -128,6 +128,19 @@ func (s *Store) Save(state *State) error {
 	return nil
 }
 
+// Delete removes the state file, forgetting this machine's identity.
+//
+// A file that is already gone counts as success: the caller wants no identity
+// on this machine, and there is none. Only the directory's other contents are
+// left alone, so a state directory shared with anything else survives.
+func (s *Store) Delete() error {
+	if err := os.Remove(s.Path()); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("removing state file: %w", err)
+	}
+
+	return nil
+}
+
 // DefaultDir is where state lives unless overridden.
 //
 // A system service runs privileged and uses a machine-wide location; a

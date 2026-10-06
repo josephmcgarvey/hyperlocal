@@ -451,15 +451,80 @@ binary and the service definition are replaced.
 **Perform the first step in:** the admin panel. **Perform the second on:** the
 machine being removed.
 
-Revoke the device in the admin panel. Revocation destroys its credentials
-immediately and keeps its address reserved, so that the address is not reissued
-to a different machine.
+### Revoke or delete?
 
-Then stop and remove the agent on the machine itself, using the command for its
-platform.
+The two are not interchangeable, and the difference decides whether the machine
+can ever rejoin by itself.
+
+| | What it does | What the machine's agent sees |
+|---|---|---|
+| **Revoke** | Destroys the credential and keeps the address reserved, so it is never reissued | `verify` reports `revoked`, and the installer refuses to re-enrol — undoing a revocation has to be a deliberate act |
+| **Delete** | Removes the record entirely and frees the address | `verify` reports `rejected`, and re-running the installer enrols the machine again as a new device |
+
+Revoke a machine you want kept out. Delete one you are decommissioning, or one
+you intend to re-enrol from scratch.
+
+### Then uninstall on the machine itself
 
 ```bash
-sudo systemctl disable --now hyperlocal-agent                              # Linux
-sudo launchctl unload /Library/LaunchDaemons/com.mcgstrategic.hyperlocal-agent.plist  # macOS
-Unregister-ScheduledTask -TaskName HyperlocalAgent                         # Windows
+sudo hyperlocal-agent uninstall                                          # Linux and macOS
+```
+
+```powershell
+& 'C:\Program Files\Hyperlocal Agent\hyperlocal-agent.exe' uninstall    # Windows, elevated
+```
+
+That removes the service, the tunnel, the firewall rules this agent installed,
+and the machine's identity, and surrenders the credential if the control plane
+can still be reached. It prints only the steps that actually succeeded, so read
+its output rather than assuming a clean sweep.
+
+Two things it deliberately does not do:
+
+- **It ignores `--apply`.** There is no useful rehearsal of a teardown, so
+  `uninstall` always acts for real.
+- **It leaves its own binary behind,** and says where. Windows holds a lock on a
+  running executable, so a process cannot delete the file it is executing from.
+
+Remove the binary afterwards if you want the machine completely clean:
+
+```bash
+sudo rm -rf /usr/local/bin/hyperlocal-agent /var/lib/hyperlocal-agent   # Linux and macOS
+```
+
+```powershell
+Remove-Item 'C:\Program Files\Hyperlocal Agent' -Recurse -Force          # Windows
+Remove-Item 'C:\ProgramData\hyperlocal-agent' -Recurse -Force
+```
+
+WireGuard itself is left installed; remove it through your package manager or
+Apps & features if you want it gone too.
+
+## Re-registering a machine
+
+**Perform this step on:** the machine rejoining.
+
+Re-run the install script. Nothing else is needed, and in particular you do not
+have to find and delete the state file by hand.
+
+The installer asks the control plane what it makes of the identity the machine is
+already holding, by running `hyperlocal-agent verify`, and acts on the answer:
+
+| `verify` says | Exit code | What the installer does |
+|---|---|---|
+| The device is a member, or is waiting for approval | `0` | Keeps the identity. A token passed alongside it is redundant and is ignored |
+| The identity is not recognised | `3` | Discards it and enrols again, by token if one was given and by activation code otherwise |
+| The device was revoked | `4` | Keeps the identity and warns. Delete the device in the panel first if you mean it to rejoin |
+| The control plane could not be reached | `1` | Keeps the identity and warns. A network problem must never cost a machine a working enrollment |
+
+This is why deleting a device in the panel is enough to let its machine rejoin.
+Earlier versions kept any identity a state file contained, which left a deleted
+device's machine installed, running and permanently unable to re-enrol — the
+state file had to be deleted by hand, and nothing said so.
+
+`verify` is also useful on its own when a machine looks enrolled but carries no
+peers:
+
+```bash
+sudo hyperlocal-agent verify
 ```

@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net"
+	"net/http"
 	"os"
 	"runtime"
 	"time"
@@ -500,6 +501,153 @@ func (a *Agent) Logout(ctx context.Context) error {
 	a.state.Token = ""
 
 	return a.store.Save(a.state)
+}
+
+// Credential is what the control plane makes of this machine's identity.
+type Credential int
+
+const (
+	// CredentialUnknown means the question could not be answered, typically
+	// because the server was unreachable. The identity must be kept: throwing
+	// one away over a network problem would turn every flaky connection into a
+	// re-enrollment.
+	CredentialUnknown Credential = iota
+
+	// CredentialValid means the identity authenticated and the device is a
+	// member of its network.
+	CredentialValid
+
+	// CredentialPending means the identity is good but no operator has approved
+	// the device yet. Waiting is the only correct response.
+	CredentialPending
+
+	// CredentialRejected means the control plane does not recognise this
+	// identity at all, which is what deleting a device leaves behind. Only a
+	// fresh enrollment fixes it.
+	CredentialRejected
+
+	// CredentialRevoked means the device is known and deliberately barred.
+	// Re-enrolling would quietly undo an operator's decision, so nothing
+	// automatic may.
+	CredentialRevoked
+)
+
+// String names the credential for a person reading output.
+func (c Credential) String() string {
+	switch c {
+	case CredentialValid:
+		return "valid"
+
+	case CredentialPending:
+		return "pending approval"
+
+	case CredentialRejected:
+		return "rejected"
+
+	case CredentialRevoked:
+		return "revoked"
+
+	default:
+		return "unknown"
+	}
+}
+
+// Verify asks the control plane what it makes of this machine's identity.
+//
+// The peer map is the probe because it is the one authenticated read that
+// changes nothing. A heartbeat would move last_seen_at, which would make
+// running a diagnostic indistinguishable from the agent doing its job.
+func (a *Agent) Verify(ctx context.Context) (Credential, error) {
+	if !a.state.Enrolled() {
+		// Holding no identity is not a rejection, but the caller's next move is
+		// the same one it would make for a rejection: get an identity.
+		return CredentialRejected, nil
+	}
+
+	_, err := a.client().PeerMap(ctx)
+
+	switch {
+	case err == nil:
+		return CredentialValid, nil
+
+	case errors.Is(err, api.ErrNotApproved):
+		return CredentialPending, nil
+	}
+
+	var apiErr *api.Error
+	if errors.As(err, &apiErr) {
+		switch apiErr.StatusCode {
+		// The credential no longer resolves to a device. Deleting a device
+		// leaves its tokens behind with nothing to authenticate as, so this is
+		// what a deleted device looks like from here.
+		case http.StatusUnauthorized:
+			return CredentialRejected, nil
+
+		// Known, but not permitted to use the agent API: suspended or revoked.
+		case http.StatusForbidden:
+			return CredentialRevoked, nil
+		}
+	}
+
+	return CredentialUnknown, err
+}
+
+// UninstallReport records which parts of a teardown actually happened.
+//
+// It exists so the command can tell a person the truth: announcing a clean
+// sweep while the log above it carries warnings is how someone comes to believe
+// a machine was cleaned up when it was not.
+type UninstallReport struct {
+	CredentialSurrendered bool
+	TunnelRemoved         bool
+	RulesRemoved          bool
+	IdentityForgotten     bool
+}
+
+// Uninstall takes this machine off the network and forgets its identity.
+//
+// The order is deliberate. The credential is surrendered first, while it still
+// exists, so the control plane can retire it rather than wait for it to expire.
+// The tunnel and the firewall rules come down next. The identity goes last,
+// because once it is gone nothing that needs it can be attempted.
+//
+// Only failing to forget the identity is fatal. Everything else is reported and
+// stepped over: a machine being decommissioned may never reach the control
+// plane again, and refusing to clean up locally over that is precisely how an
+// uninstall ends up leaving half an agent behind.
+func (a *Agent) Uninstall(ctx context.Context) (UninstallReport, error) {
+	var report UninstallReport
+
+	if a.state.Enrolled() {
+		if err := a.client().Logout(ctx); err != nil {
+			a.log.Warn("could not surrender the credential, so the control plane will expire it instead",
+				"error", err)
+		} else {
+			report.CredentialSurrendered = true
+		}
+	}
+
+	if err := a.options.Applier.Close(ctx); err != nil {
+		a.log.Warn("could not remove the tunnel",
+			"interface", a.options.Interface, "error", err)
+	} else {
+		report.TunnelRemoved = true
+	}
+
+	if err := a.options.Firewall.Close(ctx); err != nil {
+		a.log.Warn("could not remove the firewall rules", "error", err)
+	} else {
+		report.RulesRemoved = true
+	}
+
+	if err := a.store.Delete(); err != nil {
+		return report, err
+	}
+
+	a.state = &state.State{}
+	report.IdentityForgotten = true
+
+	return report, nil
 }
 
 // relayEndpoints returns a loopback endpoint for each peer that needs relaying,

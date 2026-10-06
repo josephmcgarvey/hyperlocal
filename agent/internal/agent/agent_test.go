@@ -19,6 +19,7 @@ import (
 // fakeApplier records what the agent asked it to install.
 type fakeApplier struct {
 	applies int
+	closes  int
 	err     error
 	last    wgconf.Config
 }
@@ -30,10 +31,15 @@ func (f *fakeApplier) Apply(_ context.Context, cfg wgconf.Config, _ wgconf.Addre
 	return f.err
 }
 
-func (f *fakeApplier) Close(context.Context) error { return nil }
+func (f *fakeApplier) Close(context.Context) error {
+	f.closes++
+
+	return nil
+}
 
 type fakeFirewall struct {
 	applies int
+	closes  int
 	err     error
 	last    firewall.Policy
 }
@@ -45,7 +51,11 @@ func (f *fakeFirewall) Apply(_ context.Context, policy firewall.Policy) error {
 	return f.err
 }
 
-func (f *fakeFirewall) Close(context.Context) error { return nil }
+func (f *fakeFirewall) Close(context.Context) error {
+	f.closes++
+
+	return nil
+}
 
 // controlPlane is a stand-in for the server, recording what the agent sent.
 type controlPlane struct {
@@ -55,6 +65,7 @@ type controlPlane struct {
 	status   int
 	acks     []api.AckRequest
 	beats    int
+	logouts  int
 }
 
 func newControlPlane(t *testing.T) *controlPlane {
@@ -90,6 +101,11 @@ func newControlPlane(t *testing.T) *controlPlane {
 		}
 
 		json.NewEncoder(w).Encode(payload)
+	})
+
+	mux.HandleFunc("/api/v1/devices/dev-1/logout", func(w http.ResponseWriter, r *http.Request) {
+		cp.logouts++
+		w.Write([]byte(`{"data":{}}`))
 	})
 
 	mux.HandleFunc("/api/v1/devices/dev-1/peer-map/ack", func(w http.ResponseWriter, r *http.Request) {

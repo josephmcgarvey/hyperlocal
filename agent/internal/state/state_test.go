@@ -137,3 +137,50 @@ func TestLoadRejectsACorruptFile(t *testing.T) {
 		t.Error("expected an error for a corrupt state file, got nil")
 	}
 }
+
+func TestDeleteForgetsTheIdentity(t *testing.T) {
+	store, err := NewStore(t.TempDir())
+	if err != nil {
+		t.Fatalf("NewStore() error = %v", err)
+	}
+
+	if err := store.Save(&State{DeviceID: "dev-1", Token: "1|token"}); err != nil {
+		t.Fatalf("Save() error = %v", err)
+	}
+
+	if err := store.Delete(); err != nil {
+		t.Fatalf("Delete() error = %v", err)
+	}
+
+	if _, err := os.Stat(store.Path()); !os.IsNotExist(err) {
+		t.Errorf("state file still present (stat error = %v)", err)
+	}
+
+	// Load is the other half of the contract: a deleted identity must read back
+	// as "never enrolled", not as an error, so the agent can enrol again.
+	loaded, err := store.Load()
+	if err != nil {
+		t.Fatalf("Load() after Delete() error = %v", err)
+	}
+
+	if loaded.Enrolled() {
+		t.Error("Load() after Delete() still reports an enrolled device")
+	}
+}
+
+func TestDeleteIsSatisfiedWhenThereIsNothingToDelete(t *testing.T) {
+	// Uninstalling twice, or uninstalling a machine that never enrolled, must
+	// not fail: the caller wants no identity on the machine, and there is none.
+	store, err := NewStore(t.TempDir())
+	if err != nil {
+		t.Fatalf("NewStore() error = %v", err)
+	}
+
+	if err := store.Delete(); err != nil {
+		t.Fatalf("Delete() on a fresh store error = %v", err)
+	}
+
+	if err := store.Delete(); err != nil {
+		t.Fatalf("second Delete() error = %v", err)
+	}
+}
