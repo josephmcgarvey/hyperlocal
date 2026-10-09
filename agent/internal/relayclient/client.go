@@ -29,6 +29,20 @@ import (
 // that lets the relay reach back.
 const keepaliveInterval = 30 * time.Second
 
+// reregisterInterval re-announces the session even when nothing looks wrong.
+//
+// The relay says so explicitly when it holds no session for us, which recovers
+// in one round trip, but that signal is a UDP datagram and can be lost. This
+// bounds how long a device can stay silently unreachable if it is.
+const reregisterInterval = 5 * time.Minute
+
+// reregisterFloor is the shortest gap between registrations.
+//
+// Every dropped frame earns a rejection, so a device that has fallen out of
+// the relay's table hears about it once per packet it was already sending.
+// Without a floor, that answer would become a registration storm.
+const reregisterFloor = 2 * time.Second
+
 // Config describes how to reach the relay.
 type Config struct {
 	// Address is the relay's host:port.
@@ -65,6 +79,10 @@ type Client struct {
 	peers map[string]*peerProxy
 
 	observed string
+
+	// lastRegister is when this device last announced itself, so a burst of
+	// rejections cannot turn into a burst of registrations.
+	lastRegister time.Time
 }
 
 // peerProxy is the loopback socket standing in for one relayed peer.
@@ -196,18 +214,8 @@ func (c *Client) Close() error {
 }
 
 func (c *Client) register() error {
-	token, err := base64.StdEncoding.DecodeString(c.config.Token)
-	if err != nil {
-		return fmt.Errorf("decoding relay token: %w", err)
-	}
-
-	frame, err := relayproto.EncodeRegister(c.selfKey, token)
-	if err != nil {
+	if err := c.sendRegister(); err != nil {
 		return err
-	}
-
-	if _, err := c.conn.WriteToUDP(frame, c.relayAddr); err != nil {
-		return fmt.Errorf("registering with relay: %w", err)
 	}
 
 	// The acknowledgement carries our observed address, so it is worth a short
@@ -238,6 +246,48 @@ func (c *Client) register() error {
 	return nil
 }
 
+// sendRegister announces this device, without waiting for the answer.
+//
+// Only Start reads the acknowledgement inline. Once readRelay is running it
+// owns the socket, and a second reader here would race it for whichever
+// datagram arrived first.
+func (c *Client) sendRegister() error {
+	token, err := base64.StdEncoding.DecodeString(c.config.Token)
+	if err != nil {
+		return fmt.Errorf("decoding relay token: %w", err)
+	}
+
+	frame, err := relayproto.EncodeRegister(c.selfKey, token)
+	if err != nil {
+		return err
+	}
+
+	c.mu.Lock()
+	c.lastRegister = time.Now()
+	c.mu.Unlock()
+
+	if _, err := c.conn.WriteToUDP(frame, c.relayAddr); err != nil {
+		return fmt.Errorf("registering with relay: %w", err)
+	}
+
+	return nil
+}
+
+// reregister re-announces this device, no more often than the floor allows.
+func (c *Client) reregister() {
+	c.mu.RLock()
+	recent := time.Since(c.lastRegister) < reregisterFloor
+	c.mu.RUnlock()
+
+	if recent {
+		return
+	}
+
+	if err := c.sendRegister(); err != nil {
+		c.log.Warn("could not re-register with the relay", "error", err)
+	}
+}
+
 // readRelay delivers packets arriving from the relay to the right proxy socket.
 func (c *Client) readRelay(ctx context.Context) {
 	buffer := make([]byte, relayproto.MaxPayload+1+relayproto.KeyLen)
@@ -256,7 +306,32 @@ func (c *Client) readRelay(ctx context.Context) {
 			return
 		}
 
-		messageType, sender, payload, err := relayproto.DecodeAddressed(buffer[:n])
+		frame := buffer[:n]
+
+		// The relay holds no session for us — it restarted, or ours expired.
+		// Re-registering here is what keeps a relay restart from silently
+		// breaking every relayed tunnel until the agent is restarted by hand.
+		if relayproto.IsUnregistered(frame) {
+			c.log.Warn("relay holds no session for this device, re-registering", "relay", c.config.Address)
+			c.reregister()
+
+			continue
+		}
+
+		// An acknowledgement for a registration readRelay sent itself.
+		if frame[0] == relayproto.TypeRegisterAck {
+			if observed, err := relayproto.DecodeRegisterAck(frame); err == nil {
+				c.mu.Lock()
+				c.observed = observed
+				c.mu.Unlock()
+
+				c.log.Info("relay session re-established", "relay", c.config.Address, "observed", observed)
+			}
+
+			continue
+		}
+
+		messageType, sender, payload, err := relayproto.DecodeAddressed(frame)
 		if err != nil || messageType != relayproto.TypeDeliver {
 			continue
 		}
@@ -335,8 +410,11 @@ func (c *Client) readPeer(proxy *peerProxy) {
 
 // keepalive refreshes the relay session and the NAT mapping behind it.
 func (c *Client) keepalive(ctx context.Context) {
-	ticker := time.NewTicker(keepaliveInterval)
-	defer ticker.Stop()
+	keepalives := time.NewTicker(keepaliveInterval)
+	defer keepalives.Stop()
+
+	registrations := time.NewTicker(reregisterInterval)
+	defer registrations.Stop()
 
 	frame, err := relayproto.EncodeKeepalive(c.selfKey)
 	if err != nil {
@@ -347,10 +425,12 @@ func (c *Client) keepalive(ctx context.Context) {
 		select {
 		case <-ctx.Done():
 			return
-		case <-ticker.C:
+		case <-keepalives.C:
 			if _, err := c.conn.WriteToUDP(frame, c.relayAddr); err != nil {
 				c.log.Warn("relay keepalive failed", "error", err)
 			}
+		case <-registrations.C:
+			c.reregister()
 		}
 	}
 }

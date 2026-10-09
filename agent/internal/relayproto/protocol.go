@@ -30,6 +30,11 @@ const (
 	TypeForward     byte = 0x03
 	TypeDeliver     byte = 0x04
 	TypeKeepalive   byte = 0x05
+
+	// TypeUnregistered is the relay telling a device it holds no session for
+	// it, so the device re-registers instead of talking to a table it has
+	// fallen out of.
+	TypeUnregistered byte = 0x06
 )
 
 var (
@@ -172,6 +177,20 @@ func EncodeKeepalive(publicKey []byte) ([]byte, error) {
 	frame = append(frame, publicKey...)
 
 	return frame, nil
+}
+
+// EncodeUnregistered tells a device the relay is holding no session for it.
+//
+// One byte, carrying nothing. The device already knows which relay it asked
+// and which key it asked as, and a reply smaller than the frame that prompted
+// it cannot be used to amplify traffic at somebody else.
+func EncodeUnregistered() []byte {
+	return []byte{TypeUnregistered}
+}
+
+// IsUnregistered reports whether a frame is the relay disowning our session.
+func IsUnregistered(frame []byte) bool {
+	return len(frame) == 1 && frame[0] == TypeUnregistered
 }
 
 // FormatKey renders a key the way WireGuard does, for logs and lookups.

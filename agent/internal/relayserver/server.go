@@ -124,7 +124,7 @@ func (s *Server) handle(conn *net.UDPConn, addr *net.UDPAddr, frame []byte) {
 		s.handleRegister(conn, addr, frame)
 
 	case relayproto.TypeKeepalive:
-		s.handleKeepalive(addr, frame)
+		s.handleKeepalive(conn, addr, frame)
 
 	case relayproto.TypeForward:
 		s.handleForward(conn, addr, frame)
@@ -187,7 +187,7 @@ func (s *Server) handleRegister(conn *net.UDPConn, addr *net.UDPAddr, frame []by
 	_, _ = conn.WriteToUDP(relayproto.EncodeRegisterAck(addr.String()), addr)
 }
 
-func (s *Server) handleKeepalive(addr *net.UDPAddr, frame []byte) {
+func (s *Server) handleKeepalive(conn *net.UDPConn, addr *net.UDPAddr, frame []byte) {
 	if len(frame) < 1+relayproto.KeyLen {
 		s.packetsDropped.Add(1)
 
@@ -197,18 +197,29 @@ func (s *Server) handleKeepalive(addr *net.UDPAddr, frame []byte) {
 	key := relayproto.FormatKey(frame[1 : 1+relayproto.KeyLen])
 
 	s.mu.Lock()
-	defer s.mu.Unlock()
-
 	session, ok := s.sessions[key]
-	if !ok {
-		return
-	}
+	refreshed := ok && session.Addr.String() == addr.String()
 
 	// A device that changed address re-registers rather than keepalives, so
 	// only refresh when the address still matches.
-	if session.Addr.String() == addr.String() {
+	if refreshed {
 		session.LastSeen = time.Now()
 	}
+	s.mu.Unlock()
+
+	if !refreshed {
+		s.disown(conn, addr)
+	}
+}
+
+// disown tells a device the relay holds no session for it.
+//
+// Silence here is what made a relay restart break every relayed tunnel until
+// each agent was restarted by hand: a device whose session had gone kept
+// sending keepalives and forward frames forever, and nothing in the protocol
+// ever told it otherwise.
+func (s *Server) disown(conn *net.UDPConn, addr *net.UDPAddr) {
+	_, _ = conn.WriteToUDP(relayproto.EncodeUnregistered(), addr)
 }
 
 func (s *Server) handleForward(conn *net.UDPConn, addr *net.UDPAddr, frame []byte) {
@@ -224,6 +235,7 @@ func (s *Server) handleForward(conn *net.UDPConn, addr *net.UDPAddr, frame []byt
 	// Only registered devices may use the relay as a forwarder.
 	if sender == nil {
 		s.packetsDropped.Add(1)
+		s.disown(conn, addr)
 
 		return
 	}
