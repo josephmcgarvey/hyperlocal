@@ -159,3 +159,49 @@ it('keeps relay tokens out of the stored revision', function () {
     expect(PeerMapRevision::first()->getRawOriginal('payload'))
         ->not->toContain($token);
 });
+
+/*
+ * A network's own address overrides the system one, and the form's help text
+ * promises that clearing it falls back. Saving the form stores an empty string
+ * rather than dropping the key, so a null-coalesce alone read a cleared field
+ * as a deliberate empty address and switched relaying off instead.
+ */
+it('falls back to the system relay when a network leaves its address blank', function (?string $blank) {
+    SystemSetting::write(RelayCredentials::ADDRESS_KEY, 'relay.example.com:3478');
+
+    $network = Network::factory()->create([
+        'relay_settings' => ['enabled' => true, 'address' => $blank],
+    ]);
+
+    expect(relayCredentials()->addressFor($network))->toBe('relay.example.com:3478');
+})->with([
+    'an absent key' => null,
+    'an empty string' => '',
+    'whitespace' => '   ',
+]);
+
+it('prefers a network address over the system relay', function () {
+    SystemSetting::write(RelayCredentials::ADDRESS_KEY, 'system.example.com:3478');
+
+    $network = Network::factory()->create([
+        'relay_settings' => ['enabled' => true, 'address' => 'network.example.com:3478'],
+    ]);
+
+    expect(relayCredentials()->addressFor($network))->toBe('network.example.com:3478')
+        ->and(relayCredentials()->overrideFor($network))->toBe('network.example.com:3478')
+        ->and(relayCredentials()->systemAddress())->toBe('system.example.com:3478');
+});
+
+it('reports no override when a network only inherits', function () {
+    $network = Network::factory()->create(['relay_settings' => ['enabled' => true]]);
+
+    expect(relayCredentials()->overrideFor($network))->toBeNull();
+});
+
+it('offers no relay when neither the network nor the system has an address', function () {
+    SystemSetting::query()->whereKey(RelayCredentials::ADDRESS_KEY)->delete();
+
+    $network = Network::factory()->create(['relay_settings' => ['enabled' => true, 'address' => '']]);
+
+    expect(relayCredentials()->addressFor($network))->toBeNull();
+});

@@ -4,6 +4,7 @@ namespace App\Filament\Pages;
 
 use App\Enums\AuditAction;
 use App\Models\SystemSetting;
+use App\Rules\HostPort;
 use App\Services\Audit\AuditRecorder;
 use BackedEnum;
 use Filament\Actions\Action;
@@ -90,7 +91,8 @@ class SystemSettings extends Page
                             ->label('Relay endpoint')
                             ->placeholder('relay.example.com:3478')
                             ->maxLength(255)
-                            ->helperText('UDP address agents send relayed traffic and STUN requests to.'),
+                            ->rule(new HostPort)
+                            ->helperText('UDP address agents send relayed traffic and STUN requests to. A host and port, not a URL.'),
 
                         TextInput::make('relay.health_url')
                             ->label('Relay health URL')

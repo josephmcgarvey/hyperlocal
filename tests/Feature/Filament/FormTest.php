@@ -13,8 +13,10 @@ use App\Filament\Resources\Users\Pages\ManageUsers;
 use App\Models\AclRule;
 use App\Models\Device;
 use App\Models\Network;
+use App\Models\SystemSetting;
 use App\Models\Tag;
 use App\Models\User;
+use App\Services\Relay\RelayCredentials;
 use Filament\Facades\Filament;
 use Livewire\Livewire;
 
@@ -148,4 +150,58 @@ it('edits an existing rule', function () {
         ->assertHasNoFormErrors();
 
     expect($rule->fresh()->comment)->toBe('after');
+});
+
+/*
+|--------------------------------------------------------------------------
+| Relay
+|--------------------------------------------------------------------------
+*/
+
+/*
+ * The agent resolves this value as a UDP address, so a URL does not fail
+ * loudly: relaying stops working for every device in the network and the only
+ * trace is one warning line per agent log. The field has to refuse it.
+ */
+it('refuses a relay address that is a URL rather than a host and port', function () {
+    $network = Network::factory()->create(['relay_settings' => ['enabled' => true]]);
+
+    Livewire::test(EditNetwork::class, ['record' => $network->getKey()])
+        ->fillForm(['relay_settings' => [
+            'enabled' => true,
+            'address' => 'https://relay.example.com/2c81b4a1a0ee9cd3f749c7d34f02622e',
+        ]])
+        ->call('save')
+        ->assertHasFormErrors(['relay_settings.address']);
+});
+
+it('accepts a host and port for a network relay address', function () {
+    $network = Network::factory()->create(['relay_settings' => ['enabled' => true]]);
+
+    Livewire::test(EditNetwork::class, ['record' => $network->getKey()])
+        ->fillForm(['relay_settings' => ['enabled' => true, 'address' => 'relay.example.com:3478']])
+        ->call('save')
+        ->assertHasNoFormErrors();
+
+    expect($network->fresh()->relay_settings['address'])->toBe('relay.example.com:3478');
+});
+
+it('names the relay a network will actually use, so an override is not silent', function () {
+    SystemSetting::write(RelayCredentials::ADDRESS_KEY, 'system.example.com:3478');
+
+    $network = Network::factory()->create([
+        'relay_settings' => ['enabled' => true, 'address' => 'network.example.com:3478'],
+    ]);
+
+    Livewire::test(EditNetwork::class, ['record' => $network->getKey()])
+        ->assertSee('overriding the system relay system.example.com:3478');
+});
+
+it('says which relay an inheriting network will fall back to', function () {
+    SystemSetting::write(RelayCredentials::ADDRESS_KEY, 'system.example.com:3478');
+
+    $network = Network::factory()->create(['relay_settings' => ['enabled' => true]]);
+
+    Livewire::test(EditNetwork::class, ['record' => $network->getKey()])
+        ->assertSee('Blank, so devices will use the system relay system.example.com:3478');
 });

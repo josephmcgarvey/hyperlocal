@@ -33,9 +33,32 @@ class RelayCredentials
             return null;
         }
 
-        $address = $network->relay_settings['address'] ?? SystemSetting::read(self::ADDRESS_KEY);
+        return $this->overrideFor($network) ?? $this->systemAddress();
+    }
 
-        return is_string($address) && $address !== '' ? $address : null;
+    /**
+     * This network's own relay address, or null when it has none.
+     *
+     * A blank field means "no override", not "no relay". Saving the form stores
+     * an empty string rather than removing the key, so `??` alone treated a
+     * cleared field as a deliberate empty address and switched relaying off —
+     * the opposite of what the field's own help text promises.
+     */
+    public function overrideFor(Network $network): ?string
+    {
+        $address = $network->relay_settings['address'] ?? null;
+
+        return is_string($address) && trim($address) !== '' ? trim($address) : null;
+    }
+
+    /**
+     * The relay configured for the whole installation, or null when unset.
+     */
+    public function systemAddress(): ?string
+    {
+        $address = SystemSetting::read(self::ADDRESS_KEY);
+
+        return is_string($address) && trim($address) !== '' ? trim($address) : null;
     }
 
     /**

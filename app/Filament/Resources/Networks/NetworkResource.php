@@ -7,6 +7,8 @@ use App\Filament\Resources\Networks\Pages\EditNetwork;
 use App\Filament\Resources\Networks\Pages\ListNetworks;
 use App\Models\Network;
 use App\Rules\CidrBlock;
+use App\Rules\HostPort;
+use App\Services\Relay\RelayCredentials;
 use App\Support\Net\IpPool;
 use BackedEnum;
 use Filament\Actions\BulkActionGroup;
@@ -17,6 +19,7 @@ use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Resources\Resource;
 use Filament\Schemas\Components\Section;
+use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\IconColumn;
@@ -98,10 +101,17 @@ class NetworkResource extends Resource
 
                     TextInput::make('relay_settings.address')
                         ->label('Relay address for this network')
-                        ->placeholder('relay.example.com:3478')
+                        ->placeholder(fn (): string => app(RelayCredentials::class)->systemAddress() ?? 'relay.example.com:3478')
                         ->maxLength(255)
-                        ->helperText('Leave blank to use the relay configured in system settings.'),
-                ])->columns(1)->collapsed(),
+                        ->rule(new HostPort)
+                        ->live(onBlur: true)
+                        ->helperText(fn (Get $get): string => self::effectiveRelay($get('relay_settings.address'))),
+                ])->columns(1)
+                // Open when this network overrides the system relay. The same
+                // setting living in two places is bad enough without the one
+                // that wins being hidden behind a collapsed heading.
+                ->collapsed(fn (?Network $record): bool => $record === null
+                    || app(RelayCredentials::class)->overrideFor($record) === null),
 
             Section::make('DNS')->schema([
                 TagsInput::make('dns_settings.search_domains')
@@ -116,6 +126,29 @@ class NetworkResource extends Resource
             // to a form schema that has not set its own, which lays the
             // sections out two abreast instead of each spanning the page.
         ])->columns(1);
+    }
+
+    /**
+     * Spells out which relay this network's devices will actually be given.
+     *
+     * This field overrides the one in system settings, so an operator can
+     * correct the system relay and never notice a stale value here quietly
+     * overruling it for every device in the network.
+     */
+    private static function effectiveRelay(mixed $override): string
+    {
+        $system = app(RelayCredentials::class)->systemAddress();
+        $override = is_string($override) ? trim($override) : '';
+
+        if ($override !== '') {
+            return $system === null || $system === $override
+                ? "Devices in this network will use {$override}."
+                : "Devices in this network will use {$override}, overriding the system relay {$system}.";
+        }
+
+        return $system === null
+            ? 'Blank, and no relay is set in system settings, so nothing will be relayed.'
+            : "Blank, so devices will use the system relay {$system}.";
     }
 
     public static function table(Table $table): Table
