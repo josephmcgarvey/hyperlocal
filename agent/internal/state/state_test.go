@@ -3,6 +3,7 @@ package state
 import (
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -48,7 +49,7 @@ func TestSaveThenLoadRoundTrips(t *testing.T) {
 		t.Fatalf("Load() error = %v", err)
 	}
 
-	if *got != *want {
+	if !reflect.DeepEqual(got, want) {
 		t.Errorf("round trip changed the state:\ngot  %+v\nwant %+v", got, want)
 	}
 

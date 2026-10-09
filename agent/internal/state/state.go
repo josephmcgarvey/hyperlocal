@@ -11,10 +11,40 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
+	"time"
 )
 
 // FileName is the state file's name inside the state directory.
 const FileName = "state.json"
+
+// PathDecisions is how the agent last decided to reach each peer.
+//
+// These have to outlive the process. Giving up on a direct endpoint takes two
+// polls — one to let the endpoint prove itself, a second to notice nothing came
+// back — so an agent that forgets them on exit never reaches the second poll.
+// A one-shot `sync` would then leave every peer on a direct endpoint, including
+// ones already proven dead, and applying that would undo the relayed endpoints
+// the long-running service had installed.
+type PathDecisions struct {
+	// Relayed is the public keys currently reached through the relay.
+	Relayed []string `json:"relayed,omitempty"`
+
+	// DirectTried is the public keys whose direct endpoint has already had a
+	// poll in which to prove itself.
+	DirectTried []string `json:"direct_tried,omitempty"`
+
+	// ProbedAt is when direct paths were last given a fresh try.
+	ProbedAt time.Time `json:"probed_at,omitempty"`
+}
+
+// Equal reports whether two sets of decisions match, so a poll that changed
+// nothing does not rewrite the state file.
+func (p PathDecisions) Equal(other PathDecisions) bool {
+	return slices.Equal(p.Relayed, other.Relayed) &&
+		slices.Equal(p.DirectTried, other.DirectTried) &&
+		p.ProbedAt.Equal(other.ProbedAt)
+}
 
 // State is the agent's persistent identity.
 type State struct {
@@ -29,6 +59,9 @@ type State struct {
 	// AppliedRevision is the last peer map successfully applied, so a restart
 	// does not reapply configuration that is already in place.
 	AppliedRevision int64 `json:"applied_revision,omitempty"`
+
+	// Paths is how the agent last decided to reach each peer.
+	Paths PathDecisions `json:"paths,omitempty"`
 }
 
 // Enrolled reports whether the agent holds a usable credential.

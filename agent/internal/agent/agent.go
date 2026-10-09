@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"os"
 	"runtime"
+	"slices"
 	"time"
 
 	"github.com/josephmcgarvey/hyperlocal-control/agent/internal/api"
@@ -107,7 +108,7 @@ func New(store *state.Store, opts Options) (*Agent, error) {
 		opts.ServerURL = loaded.ServerURL
 	}
 
-	return &Agent{
+	agent := &Agent{
 		store:           store,
 		state:           loaded,
 		options:         opts,
@@ -115,7 +116,69 @@ func New(store *state.Store, opts Options) (*Agent, error) {
 		directGrace:     map[string]bool{},
 		relayed:         map[string]bool{},
 		loggedEndpoints: map[string]string{},
-	}, nil
+	}
+
+	agent.hydratePaths()
+
+	return agent, nil
+}
+
+// hydratePaths restores what an earlier run concluded about each peer's path.
+//
+// Without this the maps below start empty on every process, so a one-shot
+// `sync` always believes it is seeing each peer for the first time and can
+// never conclude that a direct endpoint is dead.
+func (a *Agent) hydratePaths() {
+	for _, key := range a.state.Paths.Relayed {
+		a.relayed[key] = true
+	}
+
+	for _, key := range a.state.Paths.DirectTried {
+		a.directGrace[key] = true
+	}
+
+	a.lastDirectProbe = a.state.Paths.ProbedAt
+}
+
+// persistPaths records the current decisions, so the next process continues
+// from them rather than starting over.
+//
+// Failing to write is logged and otherwise ignored: the agent has already
+// decided how to reach its peers and can apply that now. The cost is that the
+// next process starts over, which is what it did before this was persisted at
+// all.
+func (a *Agent) persistPaths() {
+	decided := state.PathDecisions{
+		Relayed:     sortedKeys(a.relayed),
+		DirectTried: sortedKeys(a.directGrace),
+		ProbedAt:    a.lastDirectProbe,
+	}
+
+	if decided.Equal(a.state.Paths) {
+		return
+	}
+
+	a.state.Paths = decided
+
+	if err := a.store.Save(a.state); err != nil {
+		a.log.Warn("could not record how peers are being reached", "error", err)
+	}
+}
+
+// sortedKeys returns the set's members in a stable order, so an unchanged set
+// compares equal and does not rewrite the state file.
+func sortedKeys(set map[string]bool) []string {
+	keys := make([]string, 0, len(set))
+
+	for key, member := range set {
+		if member {
+			keys = append(keys, key)
+		}
+	}
+
+	slices.Sort(keys)
+
+	return keys
 }
 
 // handshakes reads the interface's handshake times, treating any failure as
@@ -716,6 +779,8 @@ func (a *Agent) relayEndpoints(ctx context.Context, peerMap *api.PeerMap) map[st
 			needsRelay = append(needsRelay, peer)
 		}
 	}
+
+	a.persistPaths()
 
 	if len(needsRelay) == 0 {
 		return nil
