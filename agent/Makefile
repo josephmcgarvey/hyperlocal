@@ -15,6 +15,18 @@ MODULE  := github.com/josephmcgarvey/hyperlocal-control/agent
 # plane, so every build looks like the same version in the panel.
 LDFLAGS := -s -w -X $(MODULE)/internal/agent.Version=$(VERSION)
 
+# Built without cgo, so one linux/amd64 binary runs on every distribution.
+#
+# Only linux/amd64 is a native build on the release runner; every other target
+# is a cross-compile, for which Go turns cgo off by itself. That asymmetry made
+# linux/amd64 the one binary dynamically linked against the runner's glibc,
+# demanding GLIBC_2.34 and refusing to start on anything older than Ubuntu
+# 22.04. The stdlib packages that reach for cgo here — os/user and net — both
+# have pure Go implementations that serve us fine.
+#
+# Not exported globally: `make check` runs the race detector, which needs cgo.
+GO_BUILD := CGO_ENABLED=0 go build
+
 # The agent runs on devices; the relay runs on a server with a public address.
 AGENT_TARGETS := \
 	linux/amd64 \
@@ -31,8 +43,8 @@ RELAY_TARGETS := \
 .PHONY: all
 all:
 	@mkdir -p $(BIN_DIR)
-	go build -ldflags "$(LDFLAGS)" -o $(BIN_DIR)/hyperlocal-agent ./cmd/hyperlocal-agent
-	go build -ldflags "$(LDFLAGS)" -o $(BIN_DIR)/hyperlocal-relay ./cmd/hyperlocal-relay
+	$(GO_BUILD) -ldflags "$(LDFLAGS)" -o $(BIN_DIR)/hyperlocal-agent ./cmd/hyperlocal-agent
+	$(GO_BUILD) -ldflags "$(LDFLAGS)" -o $(BIN_DIR)/hyperlocal-relay ./cmd/hyperlocal-relay
 	@echo "built $(BIN_DIR)/hyperlocal-agent and $(BIN_DIR)/hyperlocal-relay"
 
 .PHONY: release
@@ -46,13 +58,13 @@ release:
 		os=$(word 1,$(subst /, ,$(target))); arch=$(word 2,$(subst /, ,$(target))); \
 		ext=$$([ "$$os" = "windows" ] && echo .exe || echo ""); \
 		echo "  agent  $$os/$$arch"; \
-		GOOS=$$os GOARCH=$$arch go build -ldflags "$(LDFLAGS)" \
+		GOOS=$$os GOARCH=$$arch $(GO_BUILD) -ldflags "$(LDFLAGS)" \
 			-o $(DIST_DIR)/hyperlocal-agent-$$os-$$arch$$ext ./cmd/hyperlocal-agent || exit 1; \
 	)
 	@$(foreach target,$(RELAY_TARGETS), \
 		os=$(word 1,$(subst /, ,$(target))); arch=$(word 2,$(subst /, ,$(target))); \
 		echo "  relay  $$os/$$arch"; \
-		GOOS=$$os GOARCH=$$arch go build -ldflags "$(LDFLAGS)" \
+		GOOS=$$os GOARCH=$$arch $(GO_BUILD) -ldflags "$(LDFLAGS)" \
 			-o $(DIST_DIR)/hyperlocal-relay-$$os-$$arch ./cmd/hyperlocal-relay || exit 1; \
 	)
 	@echo "release binaries in $(DIST_DIR)"
