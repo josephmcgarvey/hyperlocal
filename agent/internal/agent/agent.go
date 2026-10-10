@@ -39,6 +39,7 @@ type Options struct {
 	ServerURL  string
 	Interface  string
 	ListenPort int
+	MTU        int
 	Interval   time.Duration
 	SSHUser    string
 	Applier    wgconf.Applier
@@ -102,6 +103,10 @@ func New(store *state.Store, opts Options) (*Agent, error) {
 
 	if opts.ListenPort == 0 {
 		opts.ListenPort = wgconf.DefaultListenPort
+	}
+
+	if opts.MTU <= 0 {
+		opts.MTU = wgconf.DefaultMTU
 	}
 
 	if opts.ServerURL == "" {
@@ -487,6 +492,7 @@ func (a *Agent) syncPeerMap(ctx context.Context, client *api.Client) error {
 	relayEndpoints := a.relayEndpoints(ctx, peerMap)
 
 	cfg := wgconf.FromPeerMap(peerMap, a.state.PrivateKey, a.options.ListenPort, relayEndpoints, a.localNetworks())
+	cfg.MTU = a.options.MTU
 
 	a.logEndpoints(cfg.Peers)
 

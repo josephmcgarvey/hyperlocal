@@ -42,6 +42,8 @@ Flags:
   --state-dir DIR    Where to keep the device identity (default %s)
   --interface NAME   WireGuard interface name (default wg0)
   --listen-port N    UDP port to listen on (default %d)
+  --mtu N            Tunnel packet size in bytes (default %d), sized so a
+                     relayed packet still fits on a 1500-byte path
   --interval D       Poll interval (default 1m)
   --ssh-user NAME    SSH user to advertise for copyable commands
   --apply            Actually configure WireGuard and the firewall; without it
@@ -100,13 +102,14 @@ func run() error {
 	stateDir := flags.String("state-dir", state.DefaultDir(), "state directory")
 	iface := flags.String("interface", "wg0", "WireGuard interface name")
 	listenPort := flags.Int("listen-port", wgconf.DefaultListenPort, "UDP listen port")
+	mtu := flags.Int("mtu", wgconf.DefaultMTU, "tunnel MTU in bytes")
 	interval := flags.Duration("interval", time.Minute, "poll interval")
 	sshUser := flags.String("ssh-user", "", "SSH user to advertise")
 	apply := flags.Bool("apply", false, "actually configure WireGuard")
 	verbose := flags.Bool("verbose", false, "log at debug level")
 
 	flags.Usage = func() {
-		fmt.Fprintf(os.Stderr, usage, agent.Version, state.DefaultDir(), wgconf.DefaultListenPort)
+		fmt.Fprintf(os.Stderr, usage, agent.Version, state.DefaultDir(), wgconf.DefaultListenPort, wgconf.DefaultMTU)
 	}
 
 	if len(os.Args) < 2 {
@@ -150,6 +153,7 @@ func run() error {
 		ServerURL:  *server,
 		Interface:  *iface,
 		ListenPort: *listenPort,
+		MTU:        *mtu,
 		Interval:   *interval,
 		SSHUser:    *sshUser,
 		Applier:    applier,

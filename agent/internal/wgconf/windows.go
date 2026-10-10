@@ -159,19 +159,24 @@ func defaultWindowsConfigDir() string {
 func (c Config) RenderWithAddresses(addresses Addresses) string {
 	rendered := c.Render()
 
-	addressLine := strings.Join(addressesWithPrefixes(addresses), ", ")
-	if addressLine == "" {
+	// Inserted immediately after the [Interface] header, where wg-quick and the
+	// Windows tunnel service expect them. Render itself cannot carry either,
+	// because `wg syncconf` on the other platforms would reject them.
+	var header strings.Builder
+
+	if addressLine := strings.Join(addressesWithPrefixes(addresses), ", "); addressLine != "" {
+		fmt.Fprintf(&header, "Address = %s\n", addressLine)
+	}
+
+	if c.MTU > 0 {
+		fmt.Fprintf(&header, "MTU = %d\n", c.MTU)
+	}
+
+	if header.Len() == 0 {
 		return rendered
 	}
 
-	// Inserted immediately after the [Interface] header, where wg-quick and the
-	// Windows tunnel service expect it.
-	return strings.Replace(
-		rendered,
-		"[Interface]\n",
-		"[Interface]\nAddress = "+addressLine+"\n",
-		1,
-	)
+	return strings.Replace(rendered, "[Interface]\n", "[Interface]\n"+header.String(), 1)
 }
 
 // addressesWithPrefixes renders this device's addresses with the network's

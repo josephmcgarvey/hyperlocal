@@ -28,10 +28,43 @@ const DefaultListenPort = 51827
 const keepaliveSeconds = 25
 
 // Config is the interface configuration to apply.
+// DefaultMTU is the tunnel's maximum packet size, in bytes.
+//
+// Nothing was setting an MTU at all, so the tunnel took the platform default
+// of 1420 — which is right for WireGuard carried directly over Ethernet and
+// wrong the moment the relay is involved:
+//
+//	payload                      1420
+//	+ WireGuard header and tag    +32 → 1452
+//	+ relay envelope              +33 → 1485
+//	+ UDP                          +8 → 1493
+//	+ IPv4                        +20 → 1513   over a 1500-byte path
+//
+// A full-size relayed packet does not fit, and the ICMP that would normally
+// teach the sender that goes to the agent's relay socket rather than to
+// WireGuard, so path MTU discovery never hears about it. Small packets cross
+// and large ones vanish, which is the worst way for a network to fail.
+//
+// 1280 is the minimum any IPv6 path must carry, so it needs no assumptions
+// about the route: it survives the relay, an IPv6 outer header, and a PPPoE
+// hop that offers only 1492. The relay-safe ceiling is 1407, but choosing it
+// would trade a guarantee for 9% more payload, and a tunnel that works
+// everywhere is worth more than one that is slightly faster where it works.
+// It is also the value Tailscale settled on, for the same reasons.
+const DefaultMTU = 1280
+
 type Config struct {
 	PrivateKey string
 	ListenPort int
 	Peers      []Peer
+
+	// MTU is the interface's packet size. Zero leaves it to the platform.
+	//
+	// Render deliberately does not emit it: `wg setconf` and `wg syncconf`
+	// accept only keys, ports and peers, and would reject an MTU line. Linux
+	// and macOS set it with a command, and only the Windows tunnel service —
+	// which reads a wg-quick-style file — takes it from the configuration.
+	MTU int
 }
 
 // Peer is one remote endpoint of the tunnel.

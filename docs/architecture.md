@@ -336,6 +336,7 @@ Five one-byte message types (`agent/internal/relayproto/protocol.go`):
 | `0x03` | Forward | A destination public key and a payload of at most 1500 bytes |
 | `0x04` | Deliver | A source public key and the payload |
 | `0x05` | Keepalive | This device's public key, sent every 30 seconds |
+| `0x06` | Unregistered | Nothing — the relay holds no session for the sender |
 
 Registration is authenticated by an HMAC-SHA256 of the device's own public key
 under a secret shared between the control plane and the relay. The **device
@@ -348,6 +349,42 @@ one.
 Sessions expire after `SessionTTL` = 2 minutes without traffic; the 30-second
 keepalive refreshes both the session and the NAT mapping that lets the relay
 send back.
+
+A keepalive *refreshes* a session and cannot create one, so the relay answers
+a keepalive or a forward from a session it does not hold with `0x06`, and the
+device re-registers on hearing it. Devices also re-register every five minutes
+regardless, because that answer is a datagram and can be lost. Without this a
+relay restart left every relayed device talking to a table it had fallen out
+of, indefinitely, while both ends still looked healthy.
+
+### Packet size
+
+Relaying costs 33 bytes on top of WireGuard's own encapsulation, which is what
+sets the tunnel's MTU:
+
+```
+payload                      1420
++ WireGuard header and tag    +32 → 1452
++ relay envelope              +33 → 1485
++ UDP                          +8 → 1493
++ IPv4                        +20 → 1513   over a 1500-byte path
+```
+
+WireGuard's usual 1420 therefore does not fit once a packet is relayed, and the
+ICMP that would normally teach the sender arrives at the agent's relay socket
+rather than at WireGuard, so path MTU discovery never hears about it. Small
+packets cross and large ones disappear.
+
+The agent sets **MTU 1280** on the interface instead — the minimum any IPv6
+path must carry, so it needs no assumptions about the route and survives the
+relay, an IPv6 outer header, and a PPPoE hop offering only 1492. The relay-safe
+ceiling is 1407; 1280 trades 9% of payload for a size that works everywhere.
+Override it with `--mtu` if you know your paths.
+
+`wg setconf` and `wg syncconf` accept only keys, ports and peers, so the MTU is
+never written into the configuration they are handed. Linux and macOS set it
+with `ip link set mtu` and `ifconfig mtu`; only the Windows tunnel service,
+which reads a wg-quick-style file, takes it from the configuration itself.
 
 **The relay is a dumb pipe and is not a trusted component.** Everything it
 forwards is already WireGuard-encrypted; it moves sealed envelopes it cannot

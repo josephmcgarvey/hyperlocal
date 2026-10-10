@@ -81,8 +81,29 @@ func (a *WireGuardApplier) Apply(ctx context.Context, cfg Config, addresses Addr
 		return err
 	}
 
+	if err := a.applyMTU(ctx, cfg.MTU); err != nil {
+		return err
+	}
+
 	if _, err := a.Run(ctx, "ip", "link", "set", "up", "dev", a.Interface); err != nil {
 		return fmt.Errorf("bringing up %s: %w", a.Interface, err)
+	}
+
+	return nil
+}
+
+// applyMTU sizes the tunnel so a relayed packet still fits on the wire.
+//
+// Setting it every poll rather than only at creation is deliberate: the
+// interface outlives the agent, so a tunnel left behind by an older build
+// would otherwise keep the platform default forever.
+func (a *WireGuardApplier) applyMTU(ctx context.Context, mtu int) error {
+	if mtu <= 0 {
+		return nil
+	}
+
+	if _, err := a.Run(ctx, "ip", "link", "set", "mtu", strconv.Itoa(mtu), "dev", a.Interface); err != nil {
+		return fmt.Errorf("setting the %s MTU to %d: %w", a.Interface, mtu, err)
 	}
 
 	return nil

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 )
 
@@ -66,6 +67,12 @@ func (a *DarwinApplier) Apply(ctx context.Context, cfg Config, addresses Address
 
 	if err := a.applyAddresses(ctx, device, addresses); err != nil {
 		return err
+	}
+
+	if cfg.MTU > 0 {
+		if _, err := a.Run(ctx, "ifconfig", device, "mtu", strconv.Itoa(cfg.MTU)); err != nil {
+			return fmt.Errorf("setting the %s MTU to %d: %w", device, cfg.MTU, err)
+		}
 	}
 
 	if _, err := a.Run(ctx, "ifconfig", device, "up"); err != nil {
