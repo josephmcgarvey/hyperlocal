@@ -2,6 +2,7 @@
 
 use App\Enums\EndpointType;
 use App\Models\Device;
+use App\Models\SystemSetting;
 use Illuminate\Support\Carbon;
 
 it('records the heartbeat and reports the device back', function () {
@@ -149,4 +150,42 @@ it('keeps what it has when a heartbeat reports no endpoints', function () {
         ->assertOk();
 
     expect($device->endpoints()->count())->toBeGreaterThan(0);
+});
+
+/*
+ * The control plane decides whether an agent is behind, rather than shipping
+ * version arithmetic to three platforms and hoping they agree. The agent is
+ * only told, and all it can do is say so in its log — there is no self-update.
+ */
+it('tells an agent when it is behind the version being served', function () {
+    SystemSetting::write('agent.minimum_version', '0.5.3');
+
+    $device = Device::factory()->create(['agent_version' => 'v0.5.1']);
+
+    $this->withHeaders(agentHeaders($device))
+        ->postJson("/api/v1/devices/{$device->id}/heartbeat", ['agent_version' => 'v0.5.1'])
+        ->assertOk()
+        ->assertJsonPath('meta.latest_agent_version', '0.5.3')
+        ->assertJsonPath('meta.agent_outdated', true);
+});
+
+it('tells a current agent that it is current', function () {
+    SystemSetting::write('agent.minimum_version', '0.5.3');
+
+    $device = Device::factory()->create(['agent_version' => 'v0.5.3']);
+
+    $this->withHeaders(agentHeaders($device))
+        ->postJson("/api/v1/devices/{$device->id}/heartbeat", ['agent_version' => 'v0.5.3'])
+        ->assertOk()
+        ->assertJsonPath('meta.agent_outdated', false);
+});
+
+it('claims nothing about versions when no release is configured', function () {
+    $device = Device::factory()->create(['agent_version' => 'v0.1.0']);
+
+    $this->withHeaders(agentHeaders($device))
+        ->postJson("/api/v1/devices/{$device->id}/heartbeat", ['agent_version' => 'v0.1.0'])
+        ->assertOk()
+        ->assertJsonPath('meta.latest_agent_version', null)
+        ->assertJsonPath('meta.agent_outdated', false);
 });

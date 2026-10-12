@@ -9,9 +9,8 @@ use App\Filament\Resources\Devices\Pages\ListDevices;
 use App\Filament\Resources\Devices\Pages\ViewDevice;
 use App\Filament\Resources\Devices\RelationManagers\TmuxSessionsRelationManager;
 use App\Models\Device;
-use App\Models\SystemSetting;
 use App\Rules\SshUsername;
-use App\Services\Agents\AgentVersion;
+use App\Services\Agents\AgentFleet;
 use App\Services\Audit\AuditRecorder;
 use BackedEnum;
 use Filament\Actions\Action;
@@ -204,7 +203,7 @@ class DeviceResource extends Resource
                     ->badge(fn (Device $record) => static::isOutdated($record))
                     ->color('warning')
                     ->tooltip(fn (Device $record) => static::isOutdated($record)
-                        ? 'Older than the minimum set under System settings'
+                        ? 'Behind '.app(AgentFleet::class)->expectedVersion().', the version being served'
                         : null),
 
                 TextColumn::make('last_seen_at')
@@ -231,15 +230,9 @@ class DeviceResource extends Resource
                     ->label('Agent out of date')
                     ->query(fn (Builder $query) => $query->whereIn(
                         'id',
-                        Device::query()
-                            ->pluck('agent_version', 'id')
-                            ->filter(fn (?string $version) => AgentVersion::isOutdated(
-                                $version,
-                                SystemSetting::read('agent.minimum_version'),
-                            ))
-                            ->keys(),
+                        app(AgentFleet::class)->outdatedDevices()->modelKeys(),
                     ))
-                    ->visible(fn () => filled(SystemSetting::read('agent.minimum_version'))),
+                    ->visible(fn () => app(AgentFleet::class)->expectedVersion() !== null),
             ])
             ->recordActions([
                 ViewAction::make(),
@@ -302,14 +295,11 @@ class DeviceResource extends Resource
     }
 
     /**
-     * Whether this device's agent is older than the configured minimum.
+     * Whether this device's agent is behind the version being served.
      */
     public static function isOutdated(Device $device): bool
     {
-        return AgentVersion::isOutdated(
-            $device->agent_version,
-            SystemSetting::read('agent.minimum_version'),
-        );
+        return app(AgentFleet::class)->isOutdated($device->agent_version);
     }
 
     /**

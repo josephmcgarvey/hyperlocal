@@ -51,6 +51,27 @@ type Endpoint struct {
 	Priority int    `json:"priority,omitempty"`
 }
 
+// HeartbeatResult is what the control plane says back.
+type HeartbeatResult struct {
+	// LatestVersion is the agent version the control plane is serving.
+	LatestVersion string
+
+	// Outdated reports whether this device is behind that version.
+	//
+	// Decided by the control plane, not here. Version strings come from `git
+	// describe` and need normalising before they can be compared; doing that
+	// in one place server-side beats three platforms each deciding for
+	// themselves and disagreeing.
+	Outdated bool
+}
+
+type heartbeatEnvelope struct {
+	Meta struct {
+		LatestAgentVersion string `json:"latest_agent_version"`
+		AgentOutdated      bool   `json:"agent_outdated"`
+	} `json:"meta"`
+}
+
 // HeartbeatRequest reports liveness and connectivity.
 type HeartbeatRequest struct {
 	ReportedAt   string     `json:"reported_at,omitempty"`

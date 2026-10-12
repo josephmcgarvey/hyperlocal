@@ -8,6 +8,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\V1\HeartbeatRequest;
 use App\Http\Resources\Api\V1\DeviceResource;
 use App\Models\Device;
+use App\Services\Agents\AgentFleet;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -15,6 +16,8 @@ use Illuminate\Support\Facades\DB;
 class HeartbeatController extends Controller
 {
     use ResolvesAuthenticatedDevice;
+
+    public function __construct(private readonly AgentFleet $fleet) {}
 
     public function __invoke(HeartbeatRequest $request): JsonResponse
     {
@@ -41,8 +44,18 @@ class HeartbeatController extends Controller
             $this->recordEndpoints($request, $device, $reportedAt);
         });
 
+        $device = $device->fresh();
+
         return response()->json([
-            'data' => (new DeviceResource($device->fresh()))->toArray($request),
+            'data' => (new DeviceResource($device))->toArray($request),
+
+            // The control plane decides whether an agent is behind, rather than
+            // shipping version arithmetic to every device and hoping all of
+            // them agree. The agent only has to log what it is told.
+            'meta' => [
+                'latest_agent_version' => $this->fleet->expectedVersion(),
+                'agent_outdated' => $this->fleet->isOutdated($device->agent_version),
+            ],
         ]);
     }
 

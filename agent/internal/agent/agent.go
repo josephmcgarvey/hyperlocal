@@ -71,6 +71,10 @@ type Agent struct {
 	// loggedEndpoints is the endpoint last reported for each peer, so the
 	// choice is logged when it actually changes.
 	loggedEndpoints map[string]string
+
+	// notedVersion is the available version this agent has already complained
+	// about, so it complains once rather than every poll.
+	notedVersion string
 }
 
 // directRetryInterval is how often a relayed peer is re-tested for a direct
@@ -449,11 +453,38 @@ func (a *Agent) client() *api.Client {
 }
 
 func (a *Agent) heartbeat(ctx context.Context, client *api.Client) error {
-	return client.Heartbeat(ctx, api.HeartbeatRequest{
+	result, err := client.Heartbeat(ctx, api.HeartbeatRequest{
 		ReportedAt:   time.Now().UTC().Format(time.RFC3339),
 		AgentVersion: Version,
 		Endpoints:    a.localEndpoints(),
 	})
+	if err != nil {
+		return err
+	}
+
+	a.noteVersion(result)
+
+	return nil
+}
+
+// noteVersion says so, once, when this agent is behind what is on offer.
+//
+// There is no self-update, so the only thing this can do is tell whoever has a
+// shell on the machine. Once per version rather than once per poll: a warning
+// every minute about something a person has to come and fix is noise, and
+// noise is how the warning that matters gets missed.
+func (a *Agent) noteVersion(result api.HeartbeatResult) {
+	if !result.Outdated || result.LatestVersion == a.notedVersion {
+		return
+	}
+
+	a.notedVersion = result.LatestVersion
+
+	a.log.Warn(
+		"this agent is behind the version the control plane is serving",
+		"running", Version,
+		"available", result.LatestVersion,
+	)
 }
 
 func (a *Agent) reportTmux(ctx context.Context, client *api.Client) error {

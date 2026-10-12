@@ -81,8 +81,17 @@ func (c *Client) Enroll(ctx context.Context, req EnrollRequest, idempotencyKey s
 }
 
 // Heartbeat reports liveness.
-func (c *Client) Heartbeat(ctx context.Context, req HeartbeatRequest) error {
-	return c.do(ctx, http.MethodPost, c.devicePath("heartbeat"), req, nil, nil)
+func (c *Client) Heartbeat(ctx context.Context, req HeartbeatRequest) (HeartbeatResult, error) {
+	var out heartbeatEnvelope
+
+	if err := c.do(ctx, http.MethodPost, c.devicePath("heartbeat"), req, &out, nil); err != nil {
+		return HeartbeatResult{}, err
+	}
+
+	return HeartbeatResult{
+		LatestVersion: out.Meta.LatestAgentVersion,
+		Outdated:      out.Meta.AgentOutdated,
+	}, nil
 }
 
 // PeerMap fetches the configuration to apply.

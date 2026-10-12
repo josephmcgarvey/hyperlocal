@@ -17,6 +17,8 @@ use App\Models\SystemSetting;
 use App\Models\Tag;
 use App\Models\TmuxSession;
 use App\Models\User;
+use App\Services\Agents\AgentFleet;
+use App\Services\Agents\LatestAgentRelease;
 use Illuminate\Auth\Events\Failed;
 use Illuminate\Auth\Events\Login;
 use Illuminate\Auth\Events\Logout;
@@ -31,7 +33,11 @@ class AppServiceProvider extends ServiceProvider
 {
     public function register(): void
     {
-        //
+        // Scoped rather than singleton: both memoise a lookup that goes to the
+        // database and, for the release, across the network, and both should
+        // forget it between requests rather than for the life of the process.
+        $this->app->scoped(LatestAgentRelease::class);
+        $this->app->scoped(AgentFleet::class);
     }
 
     public function boot(): void
