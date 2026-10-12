@@ -5,6 +5,7 @@ use App\Http\Controllers\Api\V1\ClaimEnrollmentController;
 use App\Http\Controllers\Api\V1\HeartbeatController;
 use App\Http\Controllers\Api\V1\LogoutDeviceController;
 use App\Http\Controllers\Api\V1\PollActivationController;
+use App\Http\Controllers\Api\V1\ReportRelayHealthController;
 use App\Http\Controllers\Api\V1\ReportTmuxSessionsController;
 use App\Http\Controllers\Api\V1\RotateKeyController;
 use App\Http\Controllers\Api\V1\ShowPeerMapController;
@@ -26,6 +27,13 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
     Route::post('enrollments/claim', ClaimEnrollmentController::class)
         ->middleware(['throttle:enrollment', 'idempotent:v1.enrollments.claim'])
         ->name('enrollments.claim');
+
+    // The relay reports its own statistics, signed with the secret it already
+    // shares with the control plane. Not a device, so no Sanctum token: the
+    // signature over the body is the credential.
+    Route::post('relay/health', ReportRelayHealthController::class)
+        ->middleware('throttle:relay-report')
+        ->name('relay.health');
 
     /*
     |----------------------------------------------------------------------

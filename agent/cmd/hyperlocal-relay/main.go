@@ -20,6 +20,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/josephmcgarvey/hyperlocal-control/agent/internal/relayreport"
 	"github.com/josephmcgarvey/hyperlocal-control/agent/internal/relayserver"
 )
 
@@ -30,7 +31,11 @@ Usage:
 
 Flags:
   --listen ADDR    UDP address for relay and STUN traffic (default :3478)
-  --health ADDR    HTTP address for health and statistics (default :3479)
+  --health ADDR    HTTP address for health and statistics (default 127.0.0.1:3479).
+                   Keep it on loopback: /sessions lists every connected device.
+  --report-to URL  Control plane to report statistics to, e.g.
+                   https://hyperlocal.example.com. Reports are signed with the
+                   shared secret, so nothing has to reach the relay inward.
   --secret SECRET  Shared secret issued by the control plane. May also be
                    supplied as HYPERLOCAL_RELAY_SECRET, which keeps it out of the
                    process list.
@@ -46,7 +51,8 @@ func main() {
 
 func run() error {
 	listen := flag.String("listen", ":3478", "UDP listen address")
-	health := flag.String("health", ":3479", "HTTP health address")
+	health := flag.String("health", "127.0.0.1:3479", "HTTP health address")
+	reportTo := flag.String("report-to", "", "control plane base URL to report statistics to")
 	secret := flag.String("secret", "", "shared secret")
 	verbose := flag.Bool("verbose", false, "log at debug level")
 
@@ -88,6 +94,14 @@ func run() error {
 	defer stop()
 
 	go serveHealth(ctx, *health, server, logger)
+
+	if *reportTo != "" {
+		reporter := &relayreport.Reporter{BaseURL: *reportTo, Secret: *secret, Log: logger}
+
+		go reporter.Run(ctx, func() relayreport.Stats { return server.Stats() })
+
+		logger.Info("reporting statistics", "to", relayreport.DescribeTarget(*reportTo))
+	}
 
 	logger.Info("relay listening", "udp", *listen, "health", *health)
 

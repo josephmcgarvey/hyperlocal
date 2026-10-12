@@ -106,6 +106,14 @@ class AppServiceProvider extends ServiceProvider
             Limit::perHour(120)->by($request->ip()),
         ]);
 
+        // A relay reports once a minute. The allowance is generous enough for a
+        // few relays and a restart loop, and tight enough that an unsigned
+        // flood costs an attacker more than it costs us — every rejected report
+        // still has to have its signature computed.
+        RateLimiter::for('relay-report', fn (Request $request) => [
+            Limit::perMinute(30)->by($request->ip()),
+        ]);
+
         // Authenticated agents poll frequently; the limit is per device so one
         // misbehaving agent cannot starve the others.
         RateLimiter::for('agent', function (Request $request) {

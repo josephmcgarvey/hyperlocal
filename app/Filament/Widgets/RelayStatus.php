@@ -8,6 +8,7 @@ use App\Services\Relay\RelayHealth;
 use Filament\Support\Icons\Heroicon;
 use Filament\Widgets\StatsOverviewWidget;
 use Filament\Widgets\StatsOverviewWidget\Stat;
+use Illuminate\Support\Carbon;
 
 /**
  * Relay availability and usage.
@@ -21,8 +22,15 @@ class RelayStatus extends StatsOverviewWidget
 
     public static function canView(): bool
     {
-        return SystemSetting::query()->whereKey(RelayHealth::URL_KEY)->exists()
-            && (auth()->user()?->can('viewAny', SystemSetting::class) ?? false);
+        if (! auth()->user()?->can('viewAny', SystemSetting::class)) {
+            return false;
+        }
+
+        // A shared secret is enough: a relay configured to report needs no
+        // health URL, and requiring one hid this widget from exactly the
+        // installations using the mechanism that works.
+        return app(RelayCredentials::class)->isConfigured()
+            || SystemSetting::query()->whereKey(RelayHealth::URL_KEY)->exists();
     }
 
     /**
@@ -54,9 +62,7 @@ class RelayStatus extends StatsOverviewWidget
 
         return [
             Stat::make('Relay', 'Available')
-                ->description(app(RelayCredentials::class)->isConfigured()
-                    ? 'Reachable and issuing credentials'
-                    : 'Reachable, but no shared secret is set')
+                ->description($this->describeFreshness($status))
                 ->icon(Heroicon::OutlinedSignal)
                 ->color(app(RelayCredentials::class)->isConfigured() ? 'success' : 'warning'),
 
@@ -75,6 +81,30 @@ class RelayStatus extends StatsOverviewWidget
                 ->icon(Heroicon::OutlinedShieldCheck)
                 ->color(($stats['registrations_rejected'] ?? 0) > 0 ? 'warning' : 'gray'),
         ];
+    }
+
+    /**
+     * Where the reading came from, and how old it is.
+     *
+     * Worth saying: a reported figure is as old as the last report, and an
+     * operator reading "Available" deserves to know whether that means now or
+     * two minutes ago.
+     *
+     * @param  array<string, mixed>  $status
+     */
+    private function describeFreshness(array $status): string
+    {
+        if (! app(RelayCredentials::class)->isConfigured()) {
+            return 'Reachable, but no shared secret is set';
+        }
+
+        $reportedAt = $status['reported_at'] ?? null;
+
+        if (! is_string($reportedAt)) {
+            return 'Reachable and issuing credentials';
+        }
+
+        return 'Reported '.Carbon::parse($reportedAt)->diffForHumans();
     }
 
     private function formatBytes(int $bytes): string

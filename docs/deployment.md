@@ -301,7 +301,10 @@ sudo tee /opt/hyperlocal-relay/run.sh > /dev/null <<'EOF'
 # never appears in `ps` output, which every user on the machine can read.
 set -euo pipefail
 export HYPERLOCAL_RELAY_SECRET="$(cat /opt/hyperlocal-relay/secret)"
-exec /opt/hyperlocal-relay/hyperlocal-relay --listen 0.0.0.0:3478 --health 127.0.0.1:3479
+exec /opt/hyperlocal-relay/hyperlocal-relay \
+    --listen 0.0.0.0:3478 \
+    --health 127.0.0.1:3479 \
+    --report-to https://hyperlocal.example.com
 EOF
 
 sudo chmod 755 /opt/hyperlocal-relay/run.sh
@@ -316,19 +319,17 @@ has to be — and exposes an HTTP health endpoint on 3479, which is not.
 > machine can reach it whatever the firewall says, and step 5 publishes just the
 > health check through the web server.
 
-If your web server runs **in a container**, its loopback is not the host's, so
-it cannot reach `127.0.0.1:3479` and the proxy in step 5 returns 502 with the
-relay running perfectly well beside it. Only then bind the health endpoint to
-every interface:
+`--report-to` is the control plane's base URL. The relay posts its counters
+there once a minute, signed with the shared secret, so **nothing has to reach
+the relay from outside** for the panel to show its status. That is why the
+health endpoint can stay on loopback, and why there is no proxy to configure.
 
-```bash
-# Containerised web server only. The firewall is then the only thing keeping
-# the roster private, so 3479 must be absent from it — check, do not assume.
-exec /opt/hyperlocal-relay/hyperlocal-relay --listen 0.0.0.0:3478 --health 0.0.0.0:3479
-```
-
-RunCloud's native Nginx stack runs on the host, so the loopback binding above is
-the right one there.
+> Earlier versions had the control plane poll the relay instead, which needed
+> the health port reachable from a web server, a proxy rule, and a secret in a
+> URL. On a containerised host the web server's loopback is not the host's, so
+> the proxy could not reach the relay at all — and the failure looked like
+> several unrelated problems in turn. If you have that arrangement, step 5
+> explains how to retire it.
 
 ## 3. Run the relay as a Supervisor job
 
@@ -400,62 +401,54 @@ Navigate to **your server → Firewall → Add Rule** and enter the following va
 > operation that can lock you out. Keep your current SSH session open until you
 > have successfully opened a second, independent connection.
 
-## 5. Expose the health endpoint
+## 5. Check that it is reporting
 
-**Perform these steps in:** your DNS provider's control panel, and then in the
-RunCloud panel.
+**Perform this step in:** the admin panel.
 
-Laravel Cloud polls the relay's health endpoint in order to display its status in
-the admin panel. The relay keeps that endpoint off the public internet, so it
-must be published — narrowly — through the server's web server.
+Nothing to expose, no DNS record, no certificate and no proxy: the relay reports
+outward, so this step is only confirming that it arrived.
 
-Point a DNS A record — `relay.mcgstrategic.com`, for this deployment — at
-`172.104.12.182`. Then create a RunCloud web app for that hostname, issue a Let's
-Encrypt certificate for it, and add the following configuration under the web
-app's **Nginx Config → Custom Nginx Config**, at the location level.
+Open the dashboard. The **Relay** widget should read **Available**, with
+"Reported a few seconds ago" beneath it, and show the session and traffic
+counters the relay sent. The relay reports once a minute and a report stands for
+a little over three minutes, so a relay that stops is reported as having gone
+quiet rather than silently continuing to look healthy.
 
-```nginx
-location /PREFIX/health {
-    proxy_pass http://127.0.0.1:3479/health;
-    proxy_set_header Host $host;
-}
+If it does not appear, the relay's own log says why — it logs every rejected
+report with the status it received:
 
-location / {
-    return 404;
-}
+```bash
+sudo supervisorctl tail -f hyperlocal-relay
 ```
 
-Only `/PREFIX/health` is proxied. `/sessions` is on the same port and is never
-published, which is why the `location /` catch-all returns 404 rather than
-proxying the rest of the endpoint through.
+| What the log says | Cause |
+|---|---|
+| `the control plane rejected a relay report` with status 401 | The shared secret on the relay differs from the one in system settings |
+| `could not report to the control plane` | `--report-to` is wrong, or the relay cannot reach the control plane |
+| nothing at all | `--report-to` was not passed; check the launcher |
 
-If the web server runs **in a container**, its loopback is not the host's and
-that `proxy_pass` returns 502. Use `http://host:3479/health` instead, and bind
-the relay's health endpoint to `0.0.0.0` as step 2 describes — at which point
-the firewall is the only thing keeping the roster private.
+> **`/sessions` is never published.** It lists every connected device's public
+> key, when it was last seen and how much it has transferred — a roster of who
+> is on your network. It stays on the loopback interface for anyone with shell
+> access to the relay, and the control plane never asks for it.
 
+### Retiring an older proxy arrangement
 
-Replace `PREFIX` with a long random string, generated with
-`openssl rand -hex 16`, and set the relay health URL in system settings to
-`https://relay.example.com/PREFIX`. The control plane appends `/health` itself.
+If you set this relay up before reporting existed, you will have a web app, a
+DNS record, a certificate and a `relay.health_url` setting. Once the widget
+shows **Reported**, all of it can go:
 
-That unguessable prefix is what protects the endpoint. The alternative is an
-allowlist of the platform's outbound addresses, which has to be maintained and
-fails silently when it drifts — the panel simply stops showing relay status and
-nothing says why.
+1. Clear **Relay health URL** under System settings → Relay. The control plane
+   stops polling.
+2. Delete the `location /PREFIX/health` block from the web app's Custom Nginx
+   Config, and the web app itself if it serves nothing else.
+3. Confirm the launcher has `--health 127.0.0.1:3479` rather than `0.0.0.0`, and
+   restart the relay.
+4. The DNS record and certificate are then unused, and can be removed whenever
+   convenient.
 
-Only `/health` is published. It returns counters — sessions, bytes relayed,
-packets dropped — and no identifiers, which is all the panel consumes.
-
-> **Do not publish `/sessions`.** It lists every connected device's public key,
-> when it was last seen, and how much it has transferred: a roster of who is on
-> your network and how much they move. Nothing reads it remotely, and it stays
-> reachable on the loopback interface for anyone with shell access to the relay.
-
-**Nginx is not in the UDP path.** It fronts only the HTTP health endpoint. The
-relay's tunnel traffic is sent directly to UDP port 3478 on the server's public
-address, which is both simpler to configure and faster in operation than
-proxying it.
+**Nginx is not in the UDP path**, and never was. Tunnel traffic goes directly to
+UDP port 3478 on the server's public address.
 
 ## 6. Point the control plane at the relay
 

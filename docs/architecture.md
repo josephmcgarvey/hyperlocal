@@ -405,12 +405,32 @@ Sharing one port is unambiguous rather than a heuristic: STUN's magic cookie is
 are always zero, so no relay frame — which begins with a type byte of `0x01`
 through `0x05` — can be mistaken for one.
 
-### The relay's health endpoint
+### How the panel knows the relay is alive
 
-The relay serves statistics over HTTP on a **separate** port, 3479 by default.
-This port must never be exposed to the internet: it serves `/sessions`, which is
-a roster of the devices currently online. [`deployment.md`](deployment.md)
-describes proxying only `/health` through nginx and leaving 3479 closed.
+The relay **reports to the control plane**, rather than the control plane
+reaching in for it. Once a minute it posts its counters to
+`POST /api/v1/relay/health`, signed with an HMAC-SHA256 of the request body
+under the shared secret it already holds. The secret never travels; the control
+plane recomputes the signature with its own copy. A report carries the time it
+was made and is refused if it is more than five minutes old, which bounds how
+long a captured report could be replayed to keep a dead relay looking alive.
+
+A report stands for a little over three minutes — three missed reports — after
+which the relay is shown as having gone quiet. Expiry is the whole mechanism:
+there is no stored row to go stale and claim a dead relay is fine.
+
+The direction matters. Polling required the relay's health port to be reachable
+from a web server, a proxy rule that survived the panel regenerating it, and a
+secret embedded in a URL path. On a containerised host the web server's loopback
+is not the host's, so the proxy could not reach the relay at all, and the
+resulting failures looked like a firewall problem, then a certificate problem,
+then a routing problem. Reporting outward needs no proxy, no public port and no
+secret in a URL.
+
+The HTTP endpoint on port **3479** still exists for anyone with shell access to
+the relay, and defaults to `127.0.0.1`. It must never be exposed, because
+`/sessions` on that port is a roster of every device currently online, its
+public key and its traffic. Nothing reads it remotely.
 
 ---
 

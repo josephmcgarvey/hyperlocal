@@ -398,6 +398,48 @@ Returns `200` with `{ "message": "Credential revoked." }`.
 
 ---
 
+## `POST /relay/health`
+
+Posted by the **relay**, not by a device, so it carries no bearer token. The
+credential is an HMAC-SHA256 of the exact request body under the relay's shared
+secret, base64-encoded, in `X-Hyperlocal-Signature`. The secret never travels:
+the control plane recomputes the signature with its own copy and compares in
+constant time.
+
+```json
+{
+  "reported_at": "2026-10-12T18:04:11Z",
+  "stats": {
+    "sessions": 3,
+    "packets_relayed": 1842,
+    "bytes_relayed": 2310144,
+    "packets_dropped": 36,
+    "stun_requests": 12,
+    "registrations_ok": 5,
+    "registrations_rejected": 0
+  }
+}
+```
+
+Returns `204` with no body.
+
+| Status | Meaning |
+|---|---|
+| `401` | The signature did not verify, or no shared secret is configured |
+| `422` | `reported_at` is missing, or more than five minutes old, or `stats` is absent |
+
+The signature is computed over the raw bytes sent, so a body altered in transit
+does not verify. `reported_at` bounds replay: a captured report cannot be
+resubmitted indefinitely to keep a dead relay looking alive. A report stands for
+a little over three minutes, after which the relay is shown as having gone quiet.
+
+This direction is deliberate. The control plane used to poll the relay, which
+needed its health port reachable from a web server, a proxy rule, and a secret
+in a URL path — and on a containerised host the proxy could not reach the relay
+at all. See [`architecture.md`](architecture.md).
+
+---
+
 ## Worked example
 
 ```bash
