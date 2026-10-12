@@ -230,3 +230,31 @@ it('throttles repeated enrollment attempts from one address', function () {
     $this->postJson('/api/v1/enrollments/claim', claimPayload('hl_'.str_repeat('a', 40)))
         ->assertStatus(429);
 });
+
+/*
+ * Every device arrives with a name the operator can then change. A blank
+ * display name left the panel showing the hostname by fallback, so a device
+ * that had never been renamed was indistinguishable from one deliberately
+ * named after its host.
+ */
+it('names a device after its hostname when the agent offers none', function () {
+    $plaintext = EnrollmentToken::generatePlaintext();
+    EnrollmentToken::factory()->withPlaintext($plaintext)->create();
+
+    $this->postJson('/api/v1/enrollments/claim', claimPayload($plaintext, ['hostname' => 'mcgit']))
+        ->assertCreated();
+
+    expect(Device::where('hostname', 'mcgit')->sole()->display_name)->toBe('mcgit');
+});
+
+it('keeps a display name the agent did supply', function () {
+    $plaintext = EnrollmentToken::generatePlaintext();
+    EnrollmentToken::factory()->withPlaintext($plaintext)->create();
+
+    $this->postJson('/api/v1/enrollments/claim', claimPayload($plaintext, [
+        'hostname' => 'mcgit',
+        'display_name' => 'Git server',
+    ]))->assertCreated();
+
+    expect(Device::where('hostname', 'mcgit')->sole()->display_name)->toBe('Git server');
+});

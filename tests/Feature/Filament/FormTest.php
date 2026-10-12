@@ -4,6 +4,7 @@ use App\Enums\AclProtocol;
 use App\Filament\Resources\AclRules\Pages\CreateAclRule;
 use App\Filament\Resources\AclRules\Pages\EditAclRule;
 use App\Filament\Resources\Devices\Pages\EditDevice;
+use App\Filament\Resources\Devices\Pages\ListDevices;
 use App\Filament\Resources\EnrollmentTokens\Pages\CreateEnrollmentToken;
 use App\Filament\Resources\Groups\Pages\ManageGroups;
 use App\Filament\Resources\Networks\Pages\CreateNetwork;
@@ -204,4 +205,72 @@ it('says which relay an inheriting network will fall back to', function () {
 
     Livewire::test(EditNetwork::class, ['record' => $network->getKey()])
         ->assertSee('Blank, so devices will use the system relay system.example.com:3478');
+});
+
+/*
+|--------------------------------------------------------------------------
+| Device identification
+|--------------------------------------------------------------------------
+*/
+
+it('requires a display name', function () {
+    $device = Device::factory()->create(['hostname' => 'mcgit', 'display_name' => 'Git server']);
+
+    Livewire::test(EditDevice::class, ['record' => $device->getKey()])
+        ->fillForm(['display_name' => ''])
+        ->call('save')
+        ->assertHasFormErrors(['display_name']);
+});
+
+/*
+ * The hostname is what the machine called itself when it enrolled, and it is
+ * how its own logs and the ACL selectors refer to it. Renaming it in the panel
+ * would only make the panel disagree with the device.
+ */
+it('will not let the hostname be changed after enrolment', function () {
+    $device = Device::factory()->create(['hostname' => 'mcgit', 'display_name' => 'Git server']);
+
+    Livewire::test(EditDevice::class, ['record' => $device->getKey()])
+        ->fillForm(['hostname' => 'something-else', 'display_name' => 'Git server'])
+        ->call('save')
+        ->assertHasNoFormErrors();
+
+    expect($device->fresh()->hostname)->toBe('mcgit');
+});
+
+/*
+ * Devices enrolled before display names were defaulted have none, and the
+ * field is now required — so editing one for any other reason must not demand
+ * a name be invented first.
+ */
+it('offers the hostname when a device has no display name stored', function () {
+    $device = Device::factory()->create(['hostname' => 'mcgit', 'display_name' => null]);
+
+    Livewire::test(EditDevice::class, ['record' => $device->getKey()])
+        ->assertFormSet(['display_name' => 'mcgit']);
+
+    // Nothing is written until the form is saved.
+    expect($device->fresh()->display_name)->toBeNull();
+});
+
+it('lists devices by display name, with the hostname beneath', function () {
+    $named = Device::factory()->create(['hostname' => 'mcgit', 'display_name' => 'Git server']);
+    $unnamed = Device::factory()->create(['hostname' => 'plain-host', 'display_name' => null]);
+
+    Livewire::test(ListDevices::class)
+        ->assertCanSeeTableRecords([$named, $unnamed])
+        ->assertSee('Git server')
+        ->assertSee('mcgit')
+        // A device with no display name shows its hostname once, not twice.
+        ->assertSee('plain-host');
+});
+
+it('finds a device by hostname even though the list shows display names', function () {
+    $device = Device::factory()->create(['hostname' => 'mcgit', 'display_name' => 'Git server']);
+    $other = Device::factory()->create(['hostname' => 'other-host', 'display_name' => 'Something else']);
+
+    Livewire::test(ListDevices::class)
+        ->searchTable('mcgit')
+        ->assertCanSeeTableRecords([$device])
+        ->assertCanNotSeeTableRecords([$other]);
 });

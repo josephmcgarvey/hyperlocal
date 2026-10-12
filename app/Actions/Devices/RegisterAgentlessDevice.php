@@ -56,6 +56,12 @@ class RegisterAgentlessDevice
             $device = Device::create([
                 'network_id' => $locked->getKey(),
                 'hostname' => $hostname,
+                // Defaulted to the hostname so every device arrives with a
+                // name, which the operator can then change. A blank display
+                // name used to leave the panel showing the hostname by
+                // fallback, so renaming a device looked like it had no name
+                // rather than like it had its own.
+                'display_name' => $hostname,
                 'ssh_user' => $sshUser,
                 'status' => DeviceStatus::Active,
                 ...$addresses->toAttributes(),

@@ -73,7 +73,12 @@ class ClaimEnrollment
             $device = Device::create([
                 'network_id' => $network->getKey(),
                 'hostname' => $attributes['hostname'],
-                'display_name' => $attributes['display_name'] ?? null,
+                // Defaulted to the hostname so every device arrives with a
+                // name, which the operator can then change. A blank display
+                // name used to leave the panel showing the hostname by
+                // fallback, so renaming a device looked like it had no name
+                // rather than like it had its own.
+                'display_name' => ($attributes['display_name'] ?? null) ?: $attributes['hostname'],
                 'os' => $attributes['os'] ?? null,
                 'os_version' => $attributes['os_version'] ?? null,
                 'arch' => $attributes['arch'] ?? null,

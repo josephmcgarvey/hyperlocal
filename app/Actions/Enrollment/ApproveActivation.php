@@ -58,6 +58,12 @@ class ApproveActivation
             $device = Device::create([
                 'network_id' => $lockedNetwork->getKey(),
                 'hostname' => $locked->hostname ?: 'device',
+                // Defaulted to the hostname so every device arrives with a
+                // name, which the operator can then change. A blank display
+                // name used to leave the panel showing the hostname by
+                // fallback, so renaming a device looked like it had no name
+                // rather than like it had its own.
+                'display_name' => $locked->hostname ?: 'device',
                 'os' => $locked->os,
                 'arch' => $locked->arch,
                 'agent_version' => $locked->agent_version,

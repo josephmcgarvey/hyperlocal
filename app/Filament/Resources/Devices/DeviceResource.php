@@ -13,6 +13,7 @@ use App\Rules\SshUsername;
 use App\Services\Agents\AgentFleet;
 use App\Services\Audit\AuditRecorder;
 use BackedEnum;
+use Carbon\CarbonInterval;
 use Filament\Actions\Action;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteBulkAction;
@@ -69,8 +70,20 @@ class DeviceResource extends Resource
     {
         return $schema->components([
             Section::make('Identification')->schema([
-                TextInput::make('hostname')->required()->maxLength(253),
-                TextInput::make('display_name')->maxLength(255),
+                TextInput::make('display_name')
+                    ->label('Display name')
+                    ->required()
+                    ->maxLength(255)
+                    ->helperText('What this machine is called throughout the panel. Starts as its hostname.'),
+
+                // Read-only: the hostname is what the machine called itself
+                // when it enrolled, and it is how its own logs and the ACL
+                // selectors refer to it. Renaming it here would only make the
+                // panel disagree with the device.
+                TextInput::make('hostname')
+                    ->disabled()
+                    ->dehydrated(false)
+                    ->helperText('Reported by the device when it enrolled, and not editable here.'),
                 Select::make('owner_id')
                     ->label('Owner')
                     ->relationship('owner', 'name')
@@ -128,6 +141,15 @@ class DeviceResource extends Resource
                     ->color(fn (Device $record) => $record->isOnline() ? 'success' : 'gray'),
                 TextEntry::make('last_seen_at')->dateTime()->placeholder('Never'),
                 TextEntry::make('agent_version')->placeholder('—'),
+                TextEntry::make('clock')
+                    ->label('Clock')
+                    ->state(fn (Device $record) => static::describeClock($record))
+                    ->badge()
+                    ->color(fn (Device $record) => $record->clockIsSkewed() ? 'warning' : 'gray')
+                    ->visible(fn (Device $record) => $record->clock_skew_seconds !== null)
+                    ->helperText(fn (Device $record) => $record->clockIsSkewed()
+                        ? 'Liveness is measured by this server, so the device still shows correctly as online. Worth fixing anyway: logs and timestamps from this machine will not line up with the others.'
+                        : null),
             ])->columns(1),
 
             Section::make('Addresses')->schema([
@@ -170,9 +192,17 @@ class DeviceResource extends Resource
     {
         return $table
             ->columns([
-                TextColumn::make('hostname')
-                    ->description(fn (Device $record) => $record->display_name)
-                    ->searchable()
+                TextColumn::make('display_name')
+                    ->label('Device')
+                    // displayLabel rather than the raw column: devices enrolled
+                    // before display names were defaulted still have none, and
+                    // a blank first line with the name underneath reads worse
+                    // than no change at all.
+                    ->state(fn (Device $record) => $record->displayLabel())
+                    ->description(fn (Device $record) => $record->displayLabel() === $record->hostname
+                        ? null
+                        : $record->hostname)
+                    ->searchable(['display_name', 'hostname'])
                     ->sortable(),
 
                 IconColumn::make('online')
@@ -211,6 +241,13 @@ class DeviceResource extends Resource
                     ->since()
                     ->sortable()
                     ->placeholder('Never'),
+
+                TextColumn::make('clock')
+                    ->label('Clock')
+                    ->state(fn (Device $record) => static::describeClock($record))
+                    ->badge(fn (Device $record) => $record->clockIsSkewed())
+                    ->color('warning')
+                    ->toggleable(isToggledHiddenByDefault: true),
             ])
             ->filters([
                 SelectFilter::make('status')->options(DeviceStatus::class),
@@ -292,6 +329,29 @@ class DeviceResource extends Resource
 
                 Notification::make()->title('Device deleted')->success()->send();
             });
+    }
+
+    /**
+     * This device's clock, relative to the control plane's.
+     *
+     * Only the sign and magnitude matter to an operator: the fix is on the
+     * machine, not here.
+     */
+    public static function describeClock(Device $device): ?string
+    {
+        $skew = $device->clock_skew_seconds;
+
+        if ($skew === null) {
+            return null;
+        }
+
+        if (! $device->clockIsSkewed()) {
+            return 'In step';
+        }
+
+        $magnitude = CarbonInterval::seconds(abs($skew))->cascade()->forHumans(parts: 2);
+
+        return $magnitude.($skew < 0 ? ' behind' : ' ahead');
     }
 
     /**
