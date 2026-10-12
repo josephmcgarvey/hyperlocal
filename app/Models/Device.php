@@ -41,6 +41,17 @@ class Device extends Model
     public const ONLINE_THRESHOLD_MINUTES = 5;
 
     /**
+     * How far a device's clock may differ from the control plane's before it is
+     * worth mentioning.
+     *
+     * Generous: a couple of minutes of drift is ordinary and flagging it would
+     * train an operator to ignore the flag. Hours of it is a misconfigured
+     * hardware clock, which is worth knowing about — it used to make a device
+     * look permanently offline.
+     */
+    public const CLOCK_TOLERANCE_SECONDS = 120;
+
+    /**
      * @return array<string, string>
      */
     protected function casts(): array
@@ -134,6 +145,15 @@ class Device extends Model
     {
         return $this->last_seen_at !== null
             && $this->last_seen_at->gt(Carbon::now()->subMinutes(self::ONLINE_THRESHOLD_MINUTES));
+    }
+
+    /**
+     * Whether this device's clock is far enough out to be worth reporting.
+     */
+    public function clockIsSkewed(): bool
+    {
+        return $this->clock_skew_seconds !== null
+            && abs($this->clock_skew_seconds) > self::CLOCK_TOLERANCE_SECONDS;
     }
 
     public function displayLabel(): string

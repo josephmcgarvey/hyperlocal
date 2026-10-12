@@ -23,25 +23,37 @@ class HeartbeatController extends Controller
     {
         $device = $this->authenticatedDevice($request);
 
-        $reportedAt = $request->date('reported_at') ?? Carbon::now();
+        // Liveness comes from this clock, not the device's. A heartbeat that
+        // arrives and authenticates is proof the device is alive, whatever it
+        // believes the time to be.
+        //
+        // It used to be taken from the device's own `reported_at`, and anything
+        // older than the stored value was refused. A device whose clock ran
+        // behind — a machine holding local time in a hardware clock the OS
+        // reads as UTC — therefore had every heartbeat rejected for ever and
+        // showed as offline while its tunnel carried traffic perfectly well.
+        // Nothing in the panel said why.
+        $seenAt = Carbon::now();
 
-        // Replay protection: a heartbeat older than the one already recorded is
-        // either a duplicate in flight or a replayed capture. Either way it must
-        // not roll the device's state backwards.
-        if ($device->last_seen_at !== null && $reportedAt->lt($device->last_seen_at)) {
-            return response()->json([
-                'message' => 'A more recent heartbeat has already been recorded.',
-            ], 409);
-        }
+        // Kept only to measure the device against this clock, so a wrong one is
+        // visible rather than fatal. Never used to gate acceptance.
+        //
+        // Negative means the device is behind us, positive means ahead, which
+        // is the direction an operator reads it in.
+        $reportedAt = $request->date('reported_at');
 
-        DB::transaction(function () use ($request, $device, $reportedAt) {
+        $skew = $reportedAt === null ? null : (int) round($seenAt->diffInSeconds($reportedAt, absolute: false));
+
+        DB::transaction(function () use ($request, $device, $seenAt, $skew) {
             $device->forceFill(array_filter([
-                'last_seen_at' => $reportedAt,
+                'last_seen_at' => $seenAt,
                 'agent_version' => $request->input('agent_version') ?: $device->agent_version,
                 'os_version' => $request->input('os_version') ?: $device->os_version,
-            ]))->save();
+            ]))->forceFill(['clock_skew_seconds' => $skew])->save();
 
-            $this->recordEndpoints($request, $device, $reportedAt);
+            // Observed with this clock too, for the same reason: a skewed
+            // device must not stamp its endpoints into the past or future.
+            $this->recordEndpoints($request, $device, $seenAt);
         });
 
         $device = $device->fresh();
@@ -55,6 +67,10 @@ class HeartbeatController extends Controller
             'meta' => [
                 'latest_agent_version' => $this->fleet->expectedVersion(),
                 'agent_outdated' => $this->fleet->isOutdated($device->agent_version),
+
+                // Told rather than inferred, so whoever has a shell on the
+                // machine can see the clock is wrong without reading a panel.
+                'clock_skew_seconds' => $device->clock_skew_seconds,
             ],
         ]);
     }

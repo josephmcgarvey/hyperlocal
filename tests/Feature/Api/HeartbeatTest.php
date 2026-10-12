@@ -61,27 +61,89 @@ it('updates an endpoint rather than duplicating it', function () {
     expect($device->endpoints()->where('address', '192.168.1.20')->count())->toBe(1);
 });
 
-it('rejects a heartbeat older than the one already recorded', function () {
-    $device = Device::factory()->create(['last_seen_at' => Carbon::now()]);
+/*
+ * A device with a clock an hour behind used to have every heartbeat refused,
+ * for ever, because liveness was taken from the timestamp it supplied and
+ * anything older than the stored value was rejected. It showed as offline
+ * while its tunnel carried traffic perfectly well, and nothing said why.
+ *
+ * A heartbeat that arrives and authenticates is proof the device is alive,
+ * whatever it believes the time to be.
+ */
+it('believes a device is alive even when its clock is wrong', function (int $offsetSeconds) {
+    // A whole second, because reported_at travels as ISO 8601 and loses the
+    // microseconds the server's clock still has — which is harmless against a
+    // two-minute tolerance but tips an exact assertion by one.
+    $this->travelTo(Carbon::now()->startOfSecond());
+
+    $device = Device::factory()->create(['last_seen_at' => Carbon::now()->subWeeks(3)]);
+
+    $this->withHeaders(agentHeaders($device))
+        ->postJson("/api/v1/devices/{$device->id}/heartbeat", [
+            'reported_at' => Carbon::now()->addSeconds($offsetSeconds)->toIso8601String(),
+        ])
+        ->assertOk();
+
+    $device->refresh();
+
+    // Liveness from the server's clock, so the device counts as online now.
+    expect($device->last_seen_at->timestamp)->toEqual(Carbon::now()->timestamp)
+        ->and($device->isOnline())->toBeTrue();
+})->with([
+    'an hour behind' => -3600,
+    'three weeks behind' => -1814400,
+    'an hour ahead' => 3600,
+]);
+
+it('records how far a device clock is from its own, so a wrong one is visible', function () {
+    // A whole second, because reported_at travels as ISO 8601 and loses the
+    // microseconds the server's clock still has — which is harmless against a
+    // two-minute tolerance but tips an exact assertion by one.
+    $this->travelTo(Carbon::now()->startOfSecond());
+
+    $device = Device::factory()->create();
 
     $this->withHeaders(agentHeaders($device))
         ->postJson("/api/v1/devices/{$device->id}/heartbeat", [
             'reported_at' => Carbon::now()->subHour()->toIso8601String(),
         ])
-        ->assertStatus(409);
+        ->assertOk()
+        ->assertJsonPath('meta.clock_skew_seconds', -3600);
+
+    expect($device->fresh()->clock_skew_seconds)->toBe(-3600);
 });
 
-it('accepts a heartbeat newer than the last one', function () {
-    $device = Device::factory()->create(['last_seen_at' => Carbon::now()->subHour()]);
-    $reportedAt = Carbon::now();
+it('records no skew for a device that reports no time at all', function () {
+    $device = Device::factory()->create();
+
+    $this->withHeaders(agentHeaders($device))
+        ->postJson("/api/v1/devices/{$device->id}/heartbeat", [])
+        ->assertOk();
+
+    expect($device->fresh()->clock_skew_seconds)->toBeNull()
+        ->and($device->fresh()->last_seen_at)->not->toBeNull();
+});
+
+it('stamps endpoints with its own clock rather than the device clock', function () {
+    // A whole second, because reported_at travels as ISO 8601 and loses the
+    // microseconds the server's clock still has — which is harmless against a
+    // two-minute tolerance but tips an exact assertion by one.
+    $this->travelTo(Carbon::now()->startOfSecond());
+
+    $device = Device::factory()->create();
 
     $this->withHeaders(agentHeaders($device))
         ->postJson("/api/v1/devices/{$device->id}/heartbeat", [
-            'reported_at' => $reportedAt->toIso8601String(),
+            'reported_at' => Carbon::now()->subWeeks(3)->toIso8601String(),
+            'endpoints' => [['address' => '192.168.1.20', 'port' => 41641, 'type' => EndpointType::Local->value]],
         ])
         ->assertOk();
 
-    expect($device->fresh()->last_seen_at->timestamp)->toBe($reportedAt->timestamp);
+    // A skewed device must not stamp its addresses three weeks into the past,
+    // where anything choosing the freshest endpoint would ignore them.
+    $endpoint = $device->endpoints()->where('address', '192.168.1.20')->sole();
+
+    expect($endpoint->observed_at->timestamp)->toEqual(Carbon::now()->timestamp);
 });
 
 it('rejects malformed endpoint data', function (array $endpoint) {
