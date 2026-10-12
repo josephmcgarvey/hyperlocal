@@ -301,23 +301,34 @@ sudo tee /opt/hyperlocal-relay/run.sh > /dev/null <<'EOF'
 # never appears in `ps` output, which every user on the machine can read.
 set -euo pipefail
 export HYPERLOCAL_RELAY_SECRET="$(cat /opt/hyperlocal-relay/secret)"
-exec /opt/hyperlocal-relay/hyperlocal-relay --listen 0.0.0.0:3478 --health 0.0.0.0:3479
+exec /opt/hyperlocal-relay/hyperlocal-relay --listen 0.0.0.0:3478 --health 127.0.0.1:3479
 EOF
 
 sudo chmod 755 /opt/hyperlocal-relay/run.sh
 ```
 
-The relay listens for tunnel traffic on UDP port 3478 and exposes an HTTP
-health endpoint on 3479.
+The relay listens for tunnel traffic on UDP port 3478 — which is public, and
+has to be — and exposes an HTTP health endpoint on 3479, which is not.
 
-> **Port 3479 must never be opened in the firewall.** The health endpoint is
-> bound to every interface because a containerised web server cannot reach the
-> host's loopback — see step 5 — so the firewall is the only thing keeping it
-> private. `/sessions` lives on that port and lists every connected device's
-> public key.
->
-> Bind it to `127.0.0.1:3479` instead if the web server runs on the host, which
-> is tighter and needs no firewall rule to be right.
+> **Port 3479 must never be reachable from the internet.** `/sessions` lives on
+> it and lists every connected device's public key, its traffic counters and the
+> address it connects from. Bound to `127.0.0.1` as above, nothing outside the
+> machine can reach it whatever the firewall says, and step 5 publishes just the
+> health check through the web server.
+
+If your web server runs **in a container**, its loopback is not the host's, so
+it cannot reach `127.0.0.1:3479` and the proxy in step 5 returns 502 with the
+relay running perfectly well beside it. Only then bind the health endpoint to
+every interface:
+
+```bash
+# Containerised web server only. The firewall is then the only thing keeping
+# the roster private, so 3479 must be absent from it — check, do not assume.
+exec /opt/hyperlocal-relay/hyperlocal-relay --listen 0.0.0.0:3478 --health 0.0.0.0:3479
+```
+
+RunCloud's native Nginx stack runs on the host, so the loopback binding above is
+the right one there.
 
 ## 3. Run the relay as a Supervisor job
 
@@ -352,6 +363,11 @@ set of counters, all of which are zero on a newly started relay.
 curl -s http://127.0.0.1:3479/health
 sudo ss -lntp | grep 3479
 ```
+
+The `ss` line should show the health endpoint listening on `127.0.0.1:3479`. If
+it shows `0.0.0.0:3479` or `*:3479` and your web server is not containerised,
+the launcher is binding wider than it needs to and the firewall has become the
+only thing protecting the roster.
 
 Then confirm from anywhere else that the same port is **not** reachable. A
 timeout is the result you want; anything that answers means the firewall
@@ -390,8 +406,8 @@ Navigate to **your server → Firewall → Add Rule** and enter the following va
 RunCloud panel.
 
 Laravel Cloud polls the relay's health endpoint in order to display its status in
-the admin panel. Because the relay binds that endpoint to `127.0.0.1`
-deliberately, it must be published through the server's web server.
+the admin panel. The relay keeps that endpoint off the public internet, so it
+must be published — narrowly — through the server's web server.
 
 Point a DNS A record — `relay.mcgstrategic.com`, for this deployment — at
 `172.104.12.182`. Then create a RunCloud web app for that hostname, issue a Let's
@@ -400,10 +416,7 @@ app's **Nginx Config → Custom Nginx Config**, at the location level.
 
 ```nginx
 location /PREFIX/health {
-    # `host` rather than 127.0.0.1: on a containerised server the web server
-    # runs in a container, whose loopback is not the host's, and proxying to
-    # 127.0.0.1 returns 502 with the relay running perfectly well beside it.
-    proxy_pass http://host:3479/health;
+    proxy_pass http://127.0.0.1:3479/health;
     proxy_set_header Host $host;
 }
 
@@ -412,9 +425,14 @@ location / {
 }
 ```
 
-On a server where the web server runs on the host rather than in a container,
-use `127.0.0.1:3479` in both this block and the launcher, and nothing needs to
-listen on a public interface.
+Only `/PREFIX/health` is proxied. `/sessions` is on the same port and is never
+published, which is why the `location /` catch-all returns 404 rather than
+proxying the rest of the endpoint through.
+
+If the web server runs **in a container**, its loopback is not the host's and
+that `proxy_pass` returns 502. Use `http://host:3479/health` instead, and bind
+the relay's health endpoint to `0.0.0.0` as step 2 describes — at which point
+the firewall is the only thing keeping the roster private.
 
 
 Replace `PREFIX` with a long random string, generated with
