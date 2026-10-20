@@ -26,6 +26,44 @@ $Binary     = Join-Path $InstallDir 'hyperlocal-agent.exe'
 function Say  { param($m) Write-Host "==> $m" }
 function Warn { param($m) Write-Warning $m }
 
+# Put a new binary where the old one is, even if the old one is still held.
+#
+# Windows will rename a file that is open — including one it is executing —
+# but will not overwrite or delete it. Moving the old binary aside therefore
+# succeeds whatever still has hold of it, where overwriting in place fails
+# with a file-already-exists error naming a path the installer had every
+# reason to think was free.
+#
+# It is moved rather than deleted so the step can be undone: deleting first
+# and then failing to move would leave the machine with no agent at all, which
+# is worse than an upgrade that did not happen.
+function Install-Binary {
+    param([string] $From, [string] $To)
+
+    $retired = "$To.previous"
+
+    Remove-Item $retired -Force -ErrorAction SilentlyContinue
+
+    if (Test-Path $To) {
+        Move-Item -Path $To -Destination $retired -Force
+    }
+
+    try {
+        Move-Item -Path $From -Destination $To -Force
+    }
+    catch {
+        if (Test-Path $retired) {
+            Move-Item -Path $retired -Destination $To -Force -ErrorAction SilentlyContinue
+        }
+
+        throw
+    }
+
+    # Best effort: the old agent may not have let go yet, and a stale copy
+    # beside the real one is harmless. The next install clears it.
+    Remove-Item $retired -Force -ErrorAction SilentlyContinue
+}
+
 # PowerShell 7.4 turns a non-zero exit from a native command into a terminating
 # error while $ErrorActionPreference is Stop. That would abort this script at the
 # first `& $Staged ...` that reports something through its exit status, before the
@@ -204,6 +242,15 @@ $AgentWasInstalled = [bool] (Get-ScheduledTask -TaskName $TaskName -ErrorAction 
 try {
     if ($AgentWasInstalled) {
         Say 'Stopping the running agent'
+
+        # Disabled, not merely stopped. Stopping ends the instance that is
+        # running; it does nothing about the next trigger, and this task has
+        # two that will fire during the swap: a repetition every five minutes,
+        # and a restart a minute after any failure — which is exactly what
+        # killing the process below looks like to the scheduler. Either one
+        # brings the agent back mid-install, holding the executable being
+        # replaced.
+        Disable-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue | Out-Null
         Stop-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
     }
 
@@ -215,7 +262,7 @@ try {
         $_ | Wait-Process -Timeout 10 -ErrorAction SilentlyContinue
     }
 
-    Move-Item -Path $Staged -Destination $Binary -Force
+    Install-Binary -From $Staged -To $Binary
 
     Say 'Registering the agent task'
 
@@ -272,6 +319,12 @@ try {
 
     Register-ScheduledTask -TaskName $TaskName -Xml $taskXml -Force | Out-Null
 
+    # Stated rather than relied upon. The XML asks for an enabled task, and
+    # registering replaces the definition — but the task was disabled a moment
+    # ago, and the cost of being wrong about that is an agent that never starts
+    # again on its own.
+    Enable-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue | Out-Null
+
     Start-ScheduledTask -TaskName $TaskName
 }
 catch {
@@ -280,6 +333,11 @@ catch {
     # visible in the panel, and a missing one is not.
     if ($AgentWasInstalled) {
         Say 'Install failed. Restarting the agent that was already here'
+
+        # Re-enabled as well as started: it was disabled above, and a task left
+        # disabled would never fire its own triggers again — the agent would
+        # run until the next reboot and then stay down for good.
+        Enable-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue | Out-Null
         Start-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
     }
 

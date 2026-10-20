@@ -288,3 +288,60 @@ it('keeps the two components apart', function () {
 
     expect($response->json('message'))->toContain('hyperlocal-relay-linux-amd64');
 });
+
+/*
+ * Stopping a scheduled task ends the instance that is running and does nothing
+ * about the next trigger. This task has two that fire during an upgrade — a
+ * repetition every five minutes, and a restart a minute after any failure,
+ * which is what killing the agent looks like to the scheduler. Either one
+ * brought the agent back while its own executable was being replaced, and the
+ * install died on a file-already-exists error naming a path that had just been
+ * freed.
+ */
+it('disables the Windows agent task before stopping it, so nothing restarts it mid-upgrade', function () {
+    $script = $this->get('/install.ps1')->assertOk()->getContent();
+
+    expect($script)->toContain('Disable-ScheduledTask');
+
+    expect(strpos($script, 'Disable-ScheduledTask'))
+        ->toBeLessThan(strpos($script, 'Stop-ScheduledTask'))
+        ->toBeLessThan(strpos($script, 'Install-Binary -From'));
+});
+
+/*
+ * A task left disabled would never fire its own triggers again: the agent
+ * would run until the next reboot and then stay down for good, which is the
+ * failure this installer works hardest to avoid.
+ */
+it('re-enables the Windows agent task on both the failing and the succeeding path', function () {
+    $script = $this->get('/install.ps1')->assertOk()->getContent();
+
+    // Once where the new task is registered, once where the old one is put
+    // back after a failure.
+    expect(substr_count($script, 'Enable-ScheduledTask'))->toBeGreaterThanOrEqual(2);
+
+    $catch = substr($script, strpos($script, 'Install failed. Restarting'));
+
+    expect($catch)->toContain('Enable-ScheduledTask')
+        ->and($catch)->toContain('Start-ScheduledTask');
+});
+
+/*
+ * Windows renames a file that is open, including one it is executing, but will
+ * not overwrite or delete it. Moving the old binary aside therefore succeeds
+ * whatever still holds it — and moving rather than deleting means a failure at
+ * the next step can be undone, instead of leaving a machine with no agent.
+ */
+it('moves the old Windows binary aside rather than overwriting it in place', function () {
+    $script = $this->get('/install.ps1')->assertOk()->getContent();
+
+    expect($script)->toContain('function Install-Binary')
+        ->and($script)->not->toContain('Move-Item -Path $Staged -Destination $Binary');
+
+    $swap = substr($script, strpos($script, 'function Install-Binary'));
+    $swap = substr($swap, 0, strpos($swap, "\n}"));
+
+    // The old binary is put back if the new one cannot be moved into place.
+    expect($swap)->toContain('$retired')
+        ->and($swap)->toContain('Move-Item -Path $retired -Destination $To');
+});
