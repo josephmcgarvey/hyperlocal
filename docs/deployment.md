@@ -459,11 +459,26 @@ Navigate to **Administration → System settings** and enter the following value
 | Setting | Value |
 |---|---|
 | Relay endpoint | `relay.mcgstrategic.com:3478` |
-| Relay health URL | `https://relay.mcgstrategic.com` |
 | Relay shared secret | The secret generated in step 2 |
+
+A host and port, not a URL. The agent resolves that value as a UDP address, so a
+URL does not merely look untidy: it resolves to nothing, relaying stops working
+for every device in the network, and the only evidence is one warning line in
+each agent's log. The field rejects a scheme, a path or a missing port for that
+reason.
+
+**Relay health URL** is left empty. It belongs to the older arrangement in which
+the control plane polled the relay; a relay passed `--report-to` needs nothing
+there.
 
 Then navigate to **Network → Networks**, open your network, and enable **Use a
 relay when a direct connection fails**.
+
+> **That network has a relay address of its own, and it wins.** It sits in the
+> **Relay** section of the network's own edit page, which opens by itself when a
+> value is set, and the field states which relay the network's devices will
+> actually be given. A stale address there quietly overrules a correct one in
+> system settings, for every device in the network. Leave it blank to inherit.
 
 Devices are never given the shared secret itself. Each device is issued a token
 derived from its own public key, which means that a device can register with the

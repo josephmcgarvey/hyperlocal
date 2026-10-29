@@ -102,11 +102,31 @@ keys; only the binary and the service definition are replaced.
 curl -fsSL https://your-control-plane/install.sh | sudo sh
 ```
 
-To see which machines are behind, set **Minimum agent version** under
-**Administration → System settings → Agents**. Devices reporting an older
-version are badged on the device list, and a filter there shows only those. The
-badge clears when the agent next heartbeats with its new version, usually within
-a minute of upgrading.
+To see which machines are behind, open **Administration → Agent health**. It
+names the version being served, counts the devices behind it, shows the spread
+across the fleet, and lists each machine that still needs the installer run on
+it, with its network, address and version. That list is the work queue, and it
+empties as you work through it.
+
+Nothing has to be configured for that: the version being served is read from the
+release the download endpoint hands out, so the comparison is against what
+devices would actually get. **Check for a new release** on that page re-reads it
+immediately, since the lookup is cached for an hour.
+
+Set **Minimum agent version** under **Administration → System settings → Agents**
+to override it. A version typed there wins over the release on offer, which is
+what you want mid-rollout, when a release is known bad, or when a release
+contains nothing for the agent — a relay-only release still moves the tag, and
+would otherwise flag a fleet that needs no attention.
+
+Devices behind the expected version are also badged on the device list, and a
+filter there shows only those. The badge clears when the agent next heartbeats
+with its new version, usually within a minute of upgrading. An agent that is
+behind says so in its own log too, once per version rather than once per poll:
+
+```
+WARN this agent is behind the version the control plane is serving running=0.6.0 available=0.7.0
+```
 
 A device with no version reported is never badged. That is not an oversight:
 anything joined by exported configuration runs no agent and will never report
@@ -155,6 +175,11 @@ configuration already does this.
 
 The agent runs on Linux, macOS and Windows. The mechanism it uses to establish
 the tunnel and to enforce policy differs on each platform.
+
+The Linux builds are statically linked and carry no libc dependency, so they run
+on distributions far older than the machine that built them — Ubuntu 20.04 and
+back. A build that reports `GLIBC_2.34 not found` predates this and is fixed by
+downloading the current one.
 
 | Platform | Tunnel | Inbound policy | Outbound policy | tmux reporting |
 |---|---|---|---|---|
@@ -246,6 +271,14 @@ far end refusing them.
 Use a pool outside `100.64.0.0/10` when any machine runs Tailscale, or remove
 Tailscale from those machines.
 
+If small exchanges work and anything larger stalls — SSH connects and then hangs
+at key exchange, a file copy sits at zero — that is packet size rather than
+policy. The agent sets the tunnel to an MTU of 1280, which leaves room for the
+relay's envelope on top of WireGuard's own; a tunnel built before that, or one
+given a larger MTU by hand, loses full-size packets over the relay while
+handshakes and keepalives cross perfectly well. Check with `ip link show wg0`,
+and pass `--mtu` only if you know your paths carry more.
+
 ### If the agent cannot receive
 
 The agent listens on UDP **51827**. Two things commonly take a port out from
@@ -268,6 +301,34 @@ because the host will still drop the packet after the router has delivered it.
 sudo ufw status                  # skip the next line if this reports inactive
 sudo ufw allow 51827/udp
 ```
+
+The agent never opens that port for you and never blocks it either: the rules it
+installs govern the tunnel interface alone, and every chain begins by accepting
+anything that did not arrive on it. Opening the port belongs to whatever
+firewall owns the machine — ufw, firewalld, a hosting panel, or a cloud
+firewall. Watch for more than one: a managed firewall silently dropping tunnel
+traffic looks exactly like a tunnel that is not working, because the agent's own
+rules say the traffic is allowed and they are both true.
+
+### Which machines need the port open
+
+Not all of them. WireGuard is peer-to-peer, and a machine behind NAT reaches out
+and is answered through its own mapping, which `PersistentKeepalive` holds open.
+One side of each pair has to be reachable, or the relay carries it.
+
+| Machine | Open the port? |
+|---|---|
+| A server with a stable public address | **Yes.** It becomes a direct peer for everything, with no relay hop |
+| A laptop or workstation behind NAT | No. Nothing could forward to it anyway |
+| Two machines behind the same NAT | Only one can hold a forwarded port; the other needs the relay |
+
+The last row is worth knowing before it surprises you: a port forwarded on a
+router points at exactly one machine, so a second device on that network cannot
+be reached directly however the firewall is set.
+
+Outbound UDP on that port has to be permitted everywhere, which it normally is.
+Guest and corporate networks that allow only 80 and 443 are the exception, and
+the relay does not currently dodge that, since it listens on 3478.
 
 Then run the install script, substituting your control plane URL, your enrollment
 token and the account you connect over SSH as.
@@ -405,6 +466,13 @@ many devices are waiting.
 
 Approve each device you recognise. The corresponding agents collect their peer
 maps at their next poll.
+
+Each device arrives named after its own hostname, and that name is what the
+panel lists it by. Rename it to whatever you will recognise in six months —
+the hostname stays visible beneath, and search matches either. The hostname
+itself cannot be edited: it is what the machine calls itself, and it is how its
+own logs and your ACL selectors refer to it, so changing it here would only make
+the panel disagree with the device.
 
 ## Checking that it worked
 

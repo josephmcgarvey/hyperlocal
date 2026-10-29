@@ -882,11 +882,26 @@ tunnel keeps pointing at the address it used on your own network. Re-running
 the installer replaces the task with one that runs on battery and restarts the
 agent within five minutes of it stopping, and keeps the device's identity.
 
-If the agent is running and the device still looks stale, check the machine's
-clock. A heartbeat dated earlier than the one already recorded is rejected as a
-replay, so a clock that ran fast once leaves a future timestamp that every later
-heartbeat falls behind. `w32tm /resync` on Windows, or `timedatectl` on Linux,
-sets it right.
+A machine's clock no longer causes this. Liveness is measured by the control
+plane's clock, so a heartbeat that arrives counts however wrong the device
+believes the time to be. Earlier versions took the device's word for it and
+refused anything older than the last heartbeat stored, which meant a clock that
+slipped backwards left a device permanently offline in the panel while its
+tunnel carried traffic perfectly well.
+
+A clock that is out is now shown rather than acted on: the device page carries a
+**Clock** badge reading, for instance, `3 weeks behind`, once the difference
+exceeds two minutes. It is still worth fixing — timestamps in that machine's
+logs will not line up with the rest — but it no longer hides the device.
+
+```bash
+timedatectl set-local-rtc 0 && timedatectl set-ntp true   # Linux
+w32tm /resync                                             # Windows
+```
+
+`timedatectl` is usually the fix when a machine dual-boots or keeps local time
+in its hardware clock: the operating system reads that clock as UTC and the
+device reports hours out.
 
 ### Inspecting what the agent is doing
 

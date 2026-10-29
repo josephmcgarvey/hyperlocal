@@ -167,6 +167,21 @@ to it, so an address a machine no longer holds stops being advertised to its
 peers. A heartbeat that mentions no endpoints at all changes nothing, which is
 what lets a minimal agent report liveness without discarding what is known.
 
+**Liveness is measured by the control plane's clock, not the device's.** A
+heartbeat that arrives and authenticates is proof the device is alive whatever
+it believes the time to be. Taking the device's word for it, and refusing
+anything older than the last heartbeat stored, meant a machine whose clock ran
+behind had every heartbeat rejected for ever: offline in the panel, tunnel
+carrying traffic, nothing saying why. The device's timestamp is still read, and
+the difference recorded, so a wrong clock is something an operator can see and
+fix rather than a device that silently disappears.
+
+The response also tells the agent whether it is behind the version being served.
+That comparison stays here rather than in the agent: versions come from `git
+describe`, need normalising before they mean anything, and one implementation
+beats three platforms each deciding for themselves. There is no self-update, so
+all an outdated agent does with the answer is say so in its log.
+
 ### The peer map
 
 The peer map is the compiled output of your ACL rules, computed by

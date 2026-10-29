@@ -218,9 +218,8 @@ Report liveness and connectivity.
 }
 ```
 
-Every field is optional, and `reported_at` defaults to the current time. The
-`endpoints` array is capped at 16 entries, and each entry's `type` must be one of
-`local`, `observed`, `stun` or `relay`.
+Every field is optional. The `endpoints` array is capped at 16 entries, and each
+entry's `type` must be one of `local`, `observed`, `stun` or `relay`.
 
 The server also records the address it observed the request arriving from, as an
 `observed` endpoint — an agent behind NAT cannot know that address itself.
@@ -232,9 +231,46 @@ old one, at the same priority as the new, and a peer could be handed an address
 nothing had listened on for days. A heartbeat carrying no `endpoints` at all is
 not such a claim and changes nothing.
 
-Returns `200` with the device representation. Returns **409** if `reported_at`
-predates the last recorded heartbeat: a stale or replayed heartbeat must not roll
-device state backwards.
+### Liveness is measured by the server's clock
+
+`reported_at` does not decide when the device was last seen. A heartbeat that
+arrives and authenticates is proof the device is alive, whatever it believes the
+time to be, so `last_seen_at` and the endpoints' `observed_at` are stamped with
+the control plane's clock.
+
+It used to be the other way round, and a heartbeat older than the one already
+stored was refused. A device whose clock ran behind therefore had every
+heartbeat rejected for ever — it showed as offline while its tunnel carried
+traffic perfectly well, and nothing said why. A machine holding local time in a
+hardware clock the operating system reads as UTC does exactly that.
+
+`reported_at` is still read, and the difference from the server's clock is
+recorded as `clock_skew_seconds`: negative when the device is behind, positive
+when ahead. It is reported rather than acted on.
+
+Returns `200` with the device representation, and a `meta` block:
+
+```json
+{
+  "data": { "…": "the device" },
+  "meta": {
+    "latest_agent_version": "0.7.0",
+    "agent_outdated": true,
+    "clock_skew_seconds": -1814400
+  }
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `latest_agent_version` | The version the control plane is serving, or `null` if it cannot tell |
+| `agent_outdated` | Whether this agent is behind that version |
+| `clock_skew_seconds` | How far this device's clock is from the control plane's, or `null` if it reported no time |
+
+The control plane decides whether an agent is behind, rather than shipping
+version arithmetic to every platform and hoping they agree: versions come from
+`git describe` and need normalising before they can be compared. The agent only
+logs what it is told, once per version — there is no self-update.
 
 ---
 
