@@ -2,11 +2,11 @@
 
 use App\Http\Controllers\Api\V1\AckPeerMapController;
 use App\Http\Controllers\Api\V1\ClaimEnrollmentController;
+use App\Http\Controllers\Api\V1\DiscardTmuxSessionsController;
 use App\Http\Controllers\Api\V1\HeartbeatController;
 use App\Http\Controllers\Api\V1\LogoutDeviceController;
 use App\Http\Controllers\Api\V1\PollActivationController;
 use App\Http\Controllers\Api\V1\ReportRelayHealthController;
-use App\Http\Controllers\Api\V1\ReportTmuxSessionsController;
 use App\Http\Controllers\Api\V1\RotateKeyController;
 use App\Http\Controllers\Api\V1\ShowPeerMapController;
 use App\Http\Controllers\Api\V1\StartActivationController;
@@ -67,7 +67,8 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
             Route::get('peer-map', ShowPeerMapController::class)->name('peer-map.show');
             Route::post('peer-map/ack', AckPeerMapController::class)->name('peer-map.ack');
             Route::post('keys/rotate', RotateKeyController::class)->name('keys.rotate');
-            Route::post('tmux-sessions', ReportTmuxSessionsController::class)->name('tmux-sessions.report');
+            // Retired: kept only so agents that predate its removal stop erroring.
+            Route::post('tmux-sessions', DiscardTmuxSessionsController::class)->name('tmux-sessions.report');
             Route::post('logout', LogoutDeviceController::class)->name('logout');
         });
 });

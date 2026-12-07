@@ -122,15 +122,6 @@ func (c *Client) RotateKey(ctx context.Context, publicKey string) error {
 	return c.do(ctx, http.MethodPost, c.devicePath("keys/rotate"), RotateKeyRequest{PublicKey: publicKey}, nil, nil)
 }
 
-// ReportTmux replaces the reported tmux session list.
-func (c *Client) ReportTmux(ctx context.Context, sessions []TmuxSession) error {
-	if sessions == nil {
-		sessions = []TmuxSession{}
-	}
-
-	return c.do(ctx, http.MethodPost, c.devicePath("tmux-sessions"), TmuxRequest{Sessions: sessions}, nil, nil)
-}
-
 // Logout surrenders this agent's credential.
 func (c *Client) Logout(ctx context.Context) error {
 	return c.do(ctx, http.MethodPost, c.devicePath("logout"), nil, nil, nil)

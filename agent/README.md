@@ -2,7 +2,7 @@
 
 The device-side agent. It enrols a machine, generates and owns its WireGuard
 private key locally, polls the control plane for compiled configuration, applies
-it, and reports heartbeats and `tmux` sessions.
+it, and reports heartbeats.
 
 Standard library only — no third-party dependencies.
 
@@ -19,7 +19,7 @@ go test ./...    # from the agent directory
 # Enrol. The key pair is generated here; only the public half is transmitted.
 hyperlocal-agent enroll --server https://control.example --token hl_... --ssh-user dev
 
-# One cycle: heartbeat, report tmux, apply any new peer map.
+# One cycle: heartbeat, apply any new peer map.
 hyperlocal-agent sync --apply
 
 # Stay running and poll.
@@ -108,11 +108,3 @@ sudo ./agent/scripts/tunnel-demo.sh up
 # approve both devices, then sync --apply in each namespace and ping across
 sudo ./agent/scripts/tunnel-demo.sh down
 ```
-
-## Notes for anyone extending this
-
-`tmux list-sessions -F` output cannot be tab-delimited: tmux sanitises control
-characters when expanding a format and rewrites every tab to an underscore, so
-a tab-delimited format silently parses as a single field and every session is
-dropped. The format uses `|` with the path last, split with a bound so a
-delimiter inside a path is treated as data.

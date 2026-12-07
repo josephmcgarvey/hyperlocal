@@ -15,7 +15,6 @@ use App\Models\Network;
 use App\Models\PeerMapRevision;
 use App\Models\SystemSetting;
 use App\Models\Tag;
-use App\Models\TmuxSession;
 use App\Models\User;
 use App\Services\Agents\AgentFleet;
 use App\Services\Agents\LatestAgentRelease;
@@ -73,7 +72,6 @@ class AppServiceProvider extends ServiceProvider
             'peer_map_revision' => PeerMapRevision::class,
             'system_setting' => SystemSetting::class,
             'tag' => Tag::class,
-            'tmux_session' => TmuxSession::class,
             'user' => User::class,
         ]);
     }

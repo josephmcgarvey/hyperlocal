@@ -19,7 +19,6 @@ import (
 	"github.com/josephmcgarvey/hyperlocal-control/agent/internal/firewall"
 	"github.com/josephmcgarvey/hyperlocal-control/agent/internal/relayclient"
 	"github.com/josephmcgarvey/hyperlocal-control/agent/internal/state"
-	"github.com/josephmcgarvey/hyperlocal-control/agent/internal/tmux"
 	"github.com/josephmcgarvey/hyperlocal-control/agent/internal/wgconf"
 	"github.com/josephmcgarvey/hyperlocal-control/agent/internal/wgkey"
 )
@@ -433,10 +432,6 @@ func (a *Agent) syncOnce(ctx context.Context) {
 		a.log.Error("heartbeat failed", "error", err)
 	}
 
-	if err := a.reportTmux(ctx, client); err != nil {
-		a.log.Error("reporting tmux sessions failed", "error", err)
-	}
-
 	if err := a.syncPeerMap(ctx, client); err != nil {
 		if errors.Is(err, api.ErrNotApproved) {
 			a.log.Info("waiting for an operator to approve this device")
@@ -485,15 +480,6 @@ func (a *Agent) noteVersion(result api.HeartbeatResult) {
 		"running", Version,
 		"available", result.LatestVersion,
 	)
-}
-
-func (a *Agent) reportTmux(ctx context.Context, client *api.Client) error {
-	sessions, err := tmux.List(ctx)
-	if err != nil {
-		return err
-	}
-
-	return client.ReportTmux(ctx, sessions)
 }
 
 // syncPeerMap fetches the current revision and reconciles the machine with it.

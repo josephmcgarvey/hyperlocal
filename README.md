@@ -49,7 +49,7 @@ data path:
 |---|---|
 | **Laravel + Filament** | Users, devices, enrollment, IP allocation, ACL policy, audit, API, operator UI |
 | **WireGuard on each device** | Encrypted peer-to-peer traffic |
-| **Device agent** ([Go](agent/README.md)) | Owns the WireGuard config, reports heartbeats and `tmux` metadata |
+| **Device agent** ([Go](agent/README.md)) | Owns the WireGuard config, reports heartbeats |
 | **Relay** ([Go](agent/cmd/hyperlocal-relay)) | NAT traversal fallback and STUN; configured and monitored by Laravel, never proxied through it |
 
 No WireGuard cryptography and no packet forwarding happen in PHP.

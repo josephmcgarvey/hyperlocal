@@ -21,7 +21,6 @@ use App\Models\Device;
 use App\Models\EnrollmentToken;
 use App\Models\Network;
 use App\Models\SystemSetting;
-use App\Models\TmuxSession;
 use App\Models\User;
 use Filament\Facades\Filament;
 use Illuminate\Support\Carbon;
@@ -249,19 +248,18 @@ it('stops a viewer approving a device', function () {
     expect($device->fresh()->status)->toBe(DeviceStatus::Pending);
 });
 
-it('shows copyable SSH and tmux commands on the device page', function () {
+it('shows a copyable SSH command on the device page', function () {
     $this->actingAs(User::factory()->operator()->create());
     $network = Network::factory()->withPool('100.100.0.0/24')->create();
     $device = Device::factory()->inNetwork($network)->create([
         'ssh_user' => 'dev',
         'ipv4_address' => '100.100.0.7',
     ]);
-    TmuxSession::factory()->create(['device_id' => $device->id, 'name' => 'main']);
 
     Livewire::test(ViewDevice::class, ['record' => $device->getKey()])
         ->assertOk()
         ->assertSee('ssh dev@100.100.0.7')
-        ->assertSee("ssh -t dev@100.100.0.7 'tmux new-session -A -s main'");
+        ->assertDontSee('tmux');
 });
 
 /*

@@ -386,41 +386,13 @@ registered to any device is rejected with **422**.
 
 ---
 
-## `POST /devices/{device}/tmux-sessions`
+## `POST /devices/{device}/tmux-sessions` (retired)
 
-Replace the reported tmux session list.
-
-```json
-{
-  "sessions": [
-    {
-      "name": "main",
-      "windows": 3,
-      "attached": true,
-      "working_directory": "/home/dev/app",
-      "last_activity_at": "2026-08-08T20:44:00+00:00"
-    }
-  ]
-}
-```
-
-`sessions` must be present; send `[]` to clear. Sessions are keyed by name per
-device, so this is an upsert plus a prune — a session that stops being reported
-has ended and is removed.
-
-```json
-{
-  "data": [
-    {
-      "name": "main",
-      "windows": 3,
-      "attached": true,
-      "working_directory": "/home/dev/app",
-      "attach_command": "ssh -t dev@10.99.0.4 'tmux new-session -A -s main'"
-    }
-  ]
-}
-```
+tmux reporting has been removed. The route remains only so that agents released
+before the removal, which still post a session list on every poll, do not log an
+error each time. It accepts any body, stores nothing, and returns
+`{ "data": [] }`. Current agents do not call it, and it will be removed once no
+device runs an older agent.
 
 ---
 

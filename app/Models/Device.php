@@ -98,14 +98,6 @@ class Device extends Model
     }
 
     /**
-     * @return HasMany<TmuxSession, $this>
-     */
-    public function tmuxSessions(): HasMany
-    {
-        return $this->hasMany(TmuxSession::class);
-    }
-
-    /**
      * @return HasMany<DevicePeerMapAck, $this>
      */
     public function peerMapAcks(): HasMany
@@ -167,19 +159,6 @@ class Device extends Model
     public function sshCommand(): string
     {
         return sprintf('ssh %s@%s', $this->ssh_user ?: 'root', $this->ipv4_address);
-    }
-
-    /**
-     * The SSH command that attaches to — or creates — a persistent tmux session.
-     */
-    public function tmuxCommand(string $session = 'main'): string
-    {
-        return sprintf(
-            "ssh -t %s@%s 'tmux new-session -A -s %s'",
-            $this->ssh_user ?: 'root',
-            $this->ipv4_address,
-            $session,
-        );
     }
 
     /**

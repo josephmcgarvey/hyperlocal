@@ -181,11 +181,11 @@ on distributions far older than the machine that built them — Ubuntu 20.04 and
 back. A build that reports `GLIBC_2.34 not found` predates this and is fixed by
 downloading the current one.
 
-| Platform | Tunnel | Inbound policy | Outbound policy | tmux reporting |
-|---|---|---|---|---|
-| **Linux** | Kernel WireGuard, or `wireguard-go` | nftables | nftables | Supported |
-| **macOS** | `wireguard-go` on a `utun` device | pf anchor | pf anchor | Supported |
-| **Windows** | WireGuard for Windows tunnel service | Windows Firewall | **Not enforced** | Not applicable |
+| Platform | Tunnel | Inbound policy | Outbound policy |
+|---|---|---|---|
+| **Linux** | Kernel WireGuard, or `wireguard-go` | nftables | nftables |
+| **macOS** | `wireguard-go` on a `utun` device | pf anchor | pf anchor |
+| **Windows** | WireGuard for Windows tunnel service | Windows Firewall | **Not enforced** |
 
 One entry in that table requires explanation.
 

@@ -12,7 +12,6 @@ use App\Models\EnrollmentToken;
 use App\Models\Group;
 use App\Models\Network;
 use App\Models\Tag;
-use App\Models\TmuxSession;
 use App\Models\User;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Carbon;
@@ -103,22 +102,6 @@ class DatabaseSeeder extends Seeder
             DeviceKey::factory()->create(['device_id' => $device->id]);
             DeviceEndpoint::factory()->create(['device_id' => $device->id]);
         }
-
-        TmuxSession::factory()->create([
-            'device_id' => $workstation->id,
-            'name' => 'main',
-            'windows' => 3,
-            'attached' => true,
-            'working_directory' => '/home/dev/hyperlocal-control',
-        ]);
-
-        TmuxSession::factory()->create([
-            'device_id' => $buildBox->id,
-            'name' => 'ci',
-            'windows' => 1,
-            'attached' => false,
-            'working_directory' => '/srv/builds',
-        ]);
 
         // Least privilege: laptops may reach servers over SSH, nothing else is
         // permitted, and unmatched traffic is denied by default.

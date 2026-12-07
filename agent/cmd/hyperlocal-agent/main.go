@@ -2,7 +2,7 @@
 //
 // It enrols a machine, generates and owns its WireGuard private key locally,
 // polls the control plane for compiled configuration, applies it, and reports
-// heartbeats and tmux sessions.
+// heartbeats.
 package main
 
 import (

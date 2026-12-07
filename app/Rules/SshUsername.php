@@ -15,9 +15,8 @@ use Illuminate\Contracts\Validation\ValidationRule;
  * machines often use first.last.
  *
  * This is narrower than POSIX in one respect, and deliberately so. The value
- * is interpolated into the SSH and tmux commands the panel offers for copying
- * (see Device::sshCommand and Device::tmuxCommand), which a person pastes into
- * a shell. So the set excludes everything with shell meaning, and requires the
+ * is interpolated into the SSH command the panel offers for copying (see
+ * Device::sshCommand), which a person pastes into a shell. So the set excludes everything with shell meaning, and requires the
  * first character to be alphanumeric or an underscore — a leading hyphen would
  * be read by ssh as a flag rather than a destination.
  */

@@ -155,20 +155,6 @@ type RotateKeyRequest struct {
 	PublicKey string `json:"public_key"`
 }
 
-// TmuxSession is one persistent session an operator could attach to.
-type TmuxSession struct {
-	Name             string `json:"name"`
-	Windows          int    `json:"windows"`
-	Attached         bool   `json:"attached"`
-	WorkingDirectory string `json:"working_directory,omitempty"`
-	LastActivityAt   string `json:"last_activity_at,omitempty"`
-}
-
-// TmuxRequest replaces the reported session list.
-type TmuxRequest struct {
-	Sessions []TmuxSession `json:"sessions"`
-}
-
 // StartActivationRequest asks the control plane to begin a device-code join.
 //
 // It carries no credential — a machine that has not joined has none — and the

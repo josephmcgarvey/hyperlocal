@@ -166,14 +166,6 @@ The server's private address is shown on its page in the panel.
 ssh alice@10.99.0.5
 ```
 
-The device page also offers a command that attaches to a persistent `tmux`
-session, creating it if it does not exist, which is worth using on a connection
-that moves between networks:
-
-```bash
-ssh -t alice@10.99.0.5 'tmux new-session -A -s main'
-```
-
 ---
 
 ## Closing port 22 on your router

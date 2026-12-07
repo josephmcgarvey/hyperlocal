@@ -80,10 +80,6 @@ func newControlPlane(t *testing.T) *controlPlane {
 		w.Write([]byte(`{"data":{}}`))
 	})
 
-	mux.HandleFunc("/api/v1/devices/dev-1/tmux-sessions", func(w http.ResponseWriter, r *http.Request) {
-		w.Write([]byte(`{"data":[]}`))
-	})
-
 	mux.HandleFunc("/api/v1/devices/dev-1/peer-map", func(w http.ResponseWriter, r *http.Request) {
 		if cp.status != http.StatusOK {
 			w.WriteHeader(cp.status)

@@ -7,7 +7,6 @@ use App\Enums\DeviceStatus;
 use App\Filament\Resources\Devices\Pages\EditDevice;
 use App\Filament\Resources\Devices\Pages\ListDevices;
 use App\Filament\Resources\Devices\Pages\ViewDevice;
-use App\Filament\Resources\Devices\RelationManagers\TmuxSessionsRelationManager;
 use App\Models\Device;
 use App\Rules\SshUsername;
 use App\Services\Agents\AgentFleet;
@@ -93,10 +92,10 @@ class DeviceResource extends Resource
                     ->label('SSH user')
                     ->maxLength(64)
                     // Same rule as enrollment. This value is pasted into a
-                    // shell by whoever copies the commands below it, so the
+                    // shell by whoever copies the command built from it, so the
                     // panel cannot be the lax way in.
                     ->rule(new SshUsername)
-                    ->helperText('Used to build the copyable SSH and tmux commands.'),
+                    ->helperText('Used to build the copyable SSH command.'),
             ])->columns(1),
 
             Section::make('Membership')->schema([
@@ -123,13 +122,6 @@ class DeviceResource extends Resource
                         ->state(fn (Device $record) => $record->sshCommand())
                         ->copyable()
                         ->fontFamily('mono'),
-
-                    TextEntry::make('tmux_command')
-                        ->label('Attach to a persistent tmux session')
-                        ->state(fn (Device $record) => $record->tmuxCommand())
-                        ->copyable()
-                        ->fontFamily('mono')
-                        ->helperText('Creates the session named "main" if it does not exist yet.'),
                 ]),
 
             Section::make('Status')->schema([
@@ -469,9 +461,7 @@ class DeviceResource extends Resource
      */
     public static function getRelations(): array
     {
-        return [
-            TmuxSessionsRelationManager::class,
-        ];
+        return [];
     }
 
     /**

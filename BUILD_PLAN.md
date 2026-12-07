@@ -2,7 +2,7 @@
 
 ## Mission
 
-Build a private, self-hosted device networking control plane for development machines. The main operator workflow is registering computers, controlling their private network membership, and quickly connecting over SSH to persistent `tmux` sessions.
+Build a private, self-hosted device networking control plane for development machines. The main operator workflow is registering computers, controlling their private network membership, and quickly connecting to them over SSH.
 
 This repository is already scaffolded. Continue from the existing code; do not recreate the Laravel project.
 
@@ -26,7 +26,7 @@ Use this split:
 
 1. **Laravel/Filament control plane**: users, devices, enrollment, IP allocation, ACL policy, audit logs, configuration, API, and operator UI.
 2. **WireGuard data plane on each device**: encrypted peer-to-peer traffic.
-3. **Small device agent**: a separate Go binary is preferred. It enrolls a machine, owns WireGuard configuration, reports heartbeats/endpoints, applies peer maps, and reports `tmux` session metadata.
+3. **Small device agent**: a separate Go binary is preferred. It enrolls a machine, owns WireGuard configuration, reports heartbeats/endpoints, and applies peer maps.
 4. **Optional relay/coordination services**: implement STUN/DERP-like relay behavior in Go or deploy a proven relay. Laravel should configure and monitor it, not process UDP packets.
 
 A fully Tailscale-client-compatible server is a major protocol-compatibility project. For the first usable release, build a custom agent and documented API. If compatibility with official Tailscale clients becomes mandatory, evaluate integrating Headscale behind the Laravel admin interface rather than reimplementing an evolving protocol blindly.
@@ -40,7 +40,7 @@ A fully Tailscale-client-compatible server is a major protocol-compatibility pro
 - Revoke a device and rotate credentials safely.
 - Define groups, tags, and least-privilege network ACLs.
 - Show online state, last heartbeat, endpoints, addresses, agent version, OS, and key expiry.
-- Make SSH plus persistent `tmux` workflows first-class.
+- Make SSH workflows first-class. (tmux session reporting was built and then removed in December 2026 because it went unused; do not reintroduce it without a concrete need.)
 - Keep a complete audit trail of security-sensitive actions.
 
 ## Suggested domain model
@@ -61,7 +61,6 @@ Use UUID/ULID identifiers where practical and PostgreSQL-native `inet`, `cidr`, 
 - `acl_rules`: ordered allow/deny rules with sources, destinations, protocols, ports, enabled state, and comments.
 - `peer_map_revisions`: immutable generated network configuration revisions.
 - `device_peer_map_acks`: device acknowledgement and applied revision.
-- `tmux_sessions`: device, session name, window count, attached state, working directory if available, observed_at.
 - `audit_events`: actor, action, subject type/id, request metadata, before/after JSON, timestamp.
 - `system_settings`: encrypted or structured application settings; secrets should use Laravel encrypted casts or an external secret store.
 
@@ -76,7 +75,7 @@ Version all agent endpoints under `/api/v1`.
 - `GET /api/v1/devices/{device}/peer-map`
 - `POST /api/v1/devices/{device}/peer-map/ack`
 - `POST /api/v1/devices/{device}/keys/rotate`
-- `POST /api/v1/devices/{device}/tmux-sessions`
+- `POST /api/v1/devices/{device}/tmux-sessions` — retired; accepts and discards reports from older agents
 - `POST /api/v1/devices/{device}/logout`
 
 Use per-device credentials, request rate limits, replay protection, and idempotency keys where appropriate. Hash bearer/enrollment tokens in the database. Return a private key only if the server must generate it, and preferably never do so: the agent should generate private keys locally.
@@ -98,8 +97,6 @@ Create resources/pages for:
 The device page should prominently show:
 
 - `ssh <user>@<private-ip>`
-- `ssh -t <user>@<private-ip> 'tmux new-session -A -s <session>'`
-- Last reported `tmux` sessions with a copyable attach command.
 
 ## Security requirements
 
@@ -141,10 +138,9 @@ The device page should prominently show:
 
 ### Phase 4: developer workflow
 
-1. Report `tmux list-sessions` metadata from opted-in devices.
-2. Add copyable SSH/tmux commands in Filament.
-3. Add optional SSH user/config metadata per device.
-4. Add connectivity diagnostics and latency history.
+1. Add copyable SSH commands in Filament.
+2. Add optional SSH user/config metadata per device.
+3. Add connectivity diagnostics and latency history.
 
 ### Phase 5: NAT traversal and relay
 
@@ -197,7 +193,7 @@ journalctl -u hyperlocal-control -f
 
 ## Definition of the first usable milestone
 
-A user can create a network and one-use enrollment token in Filament, enroll two Linux devices using the custom agent, receive unique private addresses, apply generated WireGuard peer configurations, SSH directly between the devices according to an explicit ACL, see both devices online in Filament, and copy a command that attaches to a named persistent `tmux` session.
+A user can create a network and one-use enrollment token in Filament, enroll two Linux devices using the custom agent, receive unique private addresses, apply generated WireGuard peer configurations, SSH directly between the devices according to an explicit ACL, see both devices online in Filament, and copy an SSH command to reach either one.
 
 ## Roadmap
 

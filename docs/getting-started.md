@@ -665,17 +665,12 @@ If your policy permits SSH, connect.
 ssh you@10.99.0.2
 ```
 
-Each device page in the admin panel also displays connection commands that you
-can copy directly.
+Each device page in the admin panel also displays the SSH command, ready to
+copy.
 
 ```
 ssh dev@10.99.0.2
-ssh -t dev@10.99.0.2 'tmux new-session -A -s main'
 ```
-
-The second command attaches to a persistent `tmux` session and creates that
-session if it does not already exist, so that your work survives the connection
-dropping.
 
 ## Inspect the agent's state
 

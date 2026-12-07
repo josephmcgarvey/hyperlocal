@@ -159,7 +159,6 @@ configuration.
 | `/api/v1/devices/{id}/peer-map` | GET | Retrieves the compiled configuration for this device |
 | `/api/v1/devices/{id}/peer-map/ack` | POST | Confirms which revision was applied, or reports why it failed |
 | `/api/v1/devices/{id}/keys/rotate` | POST | Registers a new public key and retires the old one |
-| `/api/v1/devices/{id}/tmux-sessions` | POST | Reports running `tmux` sessions, so the panel can offer an attach command |
 | `/api/v1/devices/{id}/logout` | POST | Revokes this device's own credential |
 
 A heartbeat that lists endpoints **replaces** the stored set rather than adding

@@ -49,8 +49,8 @@ it('accepts a username POSIX allows', function (string $username) {
 | What it refuses, and why
 |--------------------------------------------------------------------------
 |
-| The value is interpolated into the SSH and tmux commands the panel offers
-| for copying, which a person pastes into a shell. Anything with shell meaning
+| The value is interpolated into the SSH command the panel offers for
+| copying, which a person pastes into a shell. Anything with shell meaning
 | would run when they did.
 |
 */

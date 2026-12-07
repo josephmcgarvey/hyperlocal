@@ -11,7 +11,6 @@ use App\Models\Network;
 use App\Models\PeerMapRevision;
 use App\Models\SystemSetting;
 use App\Models\Tag;
-use App\Models\TmuxSession;
 use App\Models\User;
 use Illuminate\Support\Facades\Gate;
 
@@ -132,6 +131,5 @@ it('resolves a policy for every model exposed in the panel', function (string $m
     Tag::class,
     DeviceKey::class,
     DeviceEndpoint::class,
-    TmuxSession::class,
     PeerMapRevision::class,
 ]);

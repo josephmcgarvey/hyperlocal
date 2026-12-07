@@ -71,77 +71,19 @@ it('audits a key rotation', function () {
 
 /*
 |--------------------------------------------------------------------------
-| tmux sessions
+| tmux sessions (retired)
 |--------------------------------------------------------------------------
 */
 
-it('records reported tmux sessions with a copyable attach command', function () {
-    $device = Device::factory()->create(['ssh_user' => 'dev', 'ipv4_address' => null]);
-    $device->forceFill(['ipv4_address' => '100.100.0.9'])->save();
+it('accepts and discards a tmux report from an agent that predates its removal', function () {
+    $device = Device::factory()->create();
 
     $this->withHeaders(agentHeaders($device))
         ->postJson("/api/v1/devices/{$device->id}/tmux-sessions", [
-            'sessions' => [
-                ['name' => 'main', 'windows' => 3, 'attached' => true, 'working_directory' => '/srv/app'],
-            ],
+            'sessions' => [['name' => 'main', 'windows' => 3]],
         ])
         ->assertOk()
-        ->assertJsonPath('data.0.name', 'main')
-        ->assertJsonPath('data.0.windows', 3)
-        ->assertJsonPath(
-            'data.0.attach_command',
-            "ssh -t dev@100.100.0.9 'tmux new-session -A -s main'",
-        );
-});
-
-it('updates an existing session rather than duplicating it', function () {
-    $device = Device::factory()->create();
-    $url = "/api/v1/devices/{$device->id}/tmux-sessions";
-
-    $this->withHeaders(agentHeaders($device))->postJson($url, [
-        'sessions' => [['name' => 'main', 'windows' => 1]],
-    ]);
-
-    $this->withHeaders(agentHeaders($device))->postJson($url, [
-        'sessions' => [['name' => 'main', 'windows' => 5]],
-    ])->assertOk();
-
-    expect($device->tmuxSessions()->count())->toBe(1)
-        ->and($device->tmuxSessions()->sole()->windows)->toBe(5);
-});
-
-it('prunes sessions the agent no longer reports', function () {
-    $device = Device::factory()->create();
-    $url = "/api/v1/devices/{$device->id}/tmux-sessions";
-
-    $this->withHeaders(agentHeaders($device))->postJson($url, [
-        'sessions' => [['name' => 'main'], ['name' => 'build']],
-    ]);
-
-    $this->withHeaders(agentHeaders($device))->postJson($url, [
-        'sessions' => [['name' => 'main']],
-    ])->assertOk();
-
-    expect($device->tmuxSessions()->pluck('name')->all())->toBe(['main']);
-});
-
-it('clears every session when the agent reports none', function () {
-    $device = Device::factory()->create();
-    $url = "/api/v1/devices/{$device->id}/tmux-sessions";
-
-    $this->withHeaders(agentHeaders($device))->postJson($url, ['sessions' => [['name' => 'main']]]);
-    $this->withHeaders(agentHeaders($device))->postJson($url, ['sessions' => []])->assertOk();
-
-    expect($device->tmuxSessions()->count())->toBe(0);
-});
-
-it('requires the sessions key to be present', function () {
-    $device = Device::factory()->create();
-
-    $this->withHeaders(agentHeaders($device))
-        ->postJson("/api/v1/devices/{$device->id}/tmux-sessions", [])
-        ->assertStatus(422)
-        ->assertJsonValidationErrors('sessions');
+        ->assertExactJson(['data' => []]);
 });
 
 /*
