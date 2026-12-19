@@ -364,37 +364,95 @@ hyperlocal-agent status
 
 ## macOS
 
-**Perform these steps on:** each macOS client machine.
+**Perform these steps on:** each macOS client machine, as a user with
+administrator rights.
 
-Install the WireGuard tools with Homebrew.
+### 1. Install Homebrew
+
+Homebrew is the one thing to install yourself. The installer uses it to fetch
+WireGuard, but cannot install Homebrew itself. If `brew --version` already
+works, skip to the next step.
 
 ```bash
-brew install wireguard-tools wireguard-go
+/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
 ```
 
-macOS has no kernel implementation of WireGuard, so tunnels are userspace
-`wireguard-go` processes running on `utun` devices. The kernel assigns the utun
-number, and the agent reads back whichever number it was given.
+Do not run it with `sudo`; Homebrew refuses to install as root. When it
+finishes it prints a **Next steps** section — run the commands it lists. On an
+Apple Silicon Mac those put `/opt/homebrew/bin` on your PATH:
 
-The packet filter consults the agent's rules only if the main ruleset references
-the anchor into which those rules are loaded. Add the following two lines to
-`/etc/pf.conf`.
+```bash
+echo 'eval "$(/opt/homebrew/bin/brew shellenv)"' >> ~/.zprofile
+eval "$(/opt/homebrew/bin/brew shellenv)"
+```
+
+### 2. Run the installer
+
+```bash
+curl -fsSL https://your-control-plane/install | sudo sh
+```
+
+Run it with `sudo` from your own account rather than from a root shell: it
+installs WireGuard with Homebrew, which refuses to run as root, so it drops back
+to your user for that step.
+
+It prints a short code. Enter it under **Network → Activate a device** in the
+panel, choosing the network and tags, and the machine connects within a few
+seconds. Pass `-s -- --token hl_…` instead to join without the code, as
+described under [Unattended installs](#unattended-installs).
+
+What the installer does on a Mac:
+
+- Installs `wireguard-tools` and `wireguard-go` with Homebrew if either is
+  missing, and stops with an explanation if Homebrew itself is not installed.
+  Both are needed: macOS has no kernel WireGuard, so `wireguard-go` carries the
+  tunnel on a `utun` device and `wg` configures it.
+- Downloads the agent build for the Mac's architecture — Apple Silicon or Intel.
+- Adds the `hyperlocal` anchor to `/etc/pf.conf`, keeping a timestamped backup
+  of the original, and reloads and enables the packet filter. The packet filter
+  consults the agent's rules only if the main ruleset references that anchor.
+- Installs a launchd daemon at
+  `/Library/LaunchDaemons/com.mcgstrategic.hyperlocal-agent.plist` that runs
+  as `root`, which creating a utun device and loading pf rules both require.
+  The daemon is given a PATH that includes `/opt/homebrew/bin` and
+  `/usr/local/bin`: launchd's default PATH omits both, and the agent runs `wg`
+  and `wireguard-go` by name.
+
+A Mac set up with an installer from before December 2026 has a daemon without
+that PATH, and logs `starting wireguard-go … is it installed?` even though it
+is. Run the installer again to replace the daemon; the device keeps its
+identity, address and keys.
+
+### 3. Confirm that it worked
+
+```bash
+sudo launchctl list | grep hyperlocal
+tail -f /var/log/hyperlocal-agent.log
+sudo wg show
+sudo pfctl -a hyperlocal -sr
+```
+
+If the WireGuard step fails, install it yourself with
+`brew install wireguard-tools wireguard-go` and run the installer again; it
+skips that step once both are present.
+
+If the installer warned that it could not reload pf, run
+`sudo pfctl -f /etc/pf.conf -e` yourself. Until then the tunnel works but the
+Mac enforces none of your policy.
+
+### Installing from a checkout
+
+To install a build you made yourself, install Homebrew, then run
+`brew install wireguard-tools wireguard-go` — the checkout installer does not
+fetch them — and add the anchor to
+`/etc/pf.conf` by hand:
 
 ```
 anchor "hyperlocal"
 load anchor "hyperlocal" from "/etc/pf.anchors/hyperlocal"
 ```
 
-Then reload the configuration and enable the packet filter.
-
-```bash
-sudo pfctl -f /etc/pf.conf -e
-```
-
-The install script checks for these lines and warns you if they are absent,
-rather than silently leaving the machine unenforced.
-
-Now run the install script.
+then run `sudo pfctl -f /etc/pf.conf -e` and the checkout installer:
 
 ```bash
 sudo ./agent/scripts/install.sh \
@@ -403,16 +461,8 @@ sudo ./agent/scripts/install.sh \
     --ssh-user youruser
 ```
 
-The script installs a launchd daemon that runs as `root`, which is required in
-order to create a utun device and to load packet filter rules.
-
-Confirm that the installation succeeded with the following commands.
-
-```bash
-sudo launchctl list | grep hyperlocal
-tail -f /var/log/hyperlocal-agent.log
-wg show
-```
+It checks for the anchor and warns if it is absent rather than leaving the
+machine silently unenforced.
 
 ## Windows
 
