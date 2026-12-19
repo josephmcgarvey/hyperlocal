@@ -138,6 +138,10 @@ url="$SERVER/agent/download/$platform"
 curl -fsSL "$url" -o "$tmp" || die "could not download the agent from $SERVER"
 
 chmod 0755 "$tmp"
+# /usr/local/bin does not exist on a fresh Apple Silicon Mac, where Homebrew
+# lives under /opt/homebrew instead, and BSD install fails writing its temporary
+# file into a missing directory.
+install -d -m 0755 "$(dirname "$BIN")"
 install -m 0755 "$tmp" "$BIN"
 
 mkdir -p "$STATE_DIR"

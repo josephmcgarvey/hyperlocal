@@ -130,6 +130,15 @@ it('requires wireguard-go as well as wg before treating a Mac as ready', functio
         ->and($script)->toContain('"$brew" install wireguard-tools wireguard-go');
 });
 
+it('creates the binary directory before installing into it', function () {
+    // A fresh Apple Silicon Mac has no /usr/local/bin, and BSD install then
+    // fails with "/usr/local/bin/INS@XXXXXX: No such file or directory".
+    $script = $this->get('/install')->assertOk()->getContent();
+
+    expect(strpos($script, 'install -d -m 0755 "$(dirname "$BIN")"'))
+        ->toBeLessThan(strpos($script, 'install -m 0755 "$tmp" "$BIN"'));
+});
+
 it('gives the macOS service a PATH that reaches Homebrew', function () {
     // launchd's default PATH is /usr/bin:/bin:/usr/sbin:/sbin, and the agent
     // runs wg and wireguard-go by name.
