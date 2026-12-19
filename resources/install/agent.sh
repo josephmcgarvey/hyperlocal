@@ -73,9 +73,40 @@ say "Installing the Hyperlocal agent for $platform"
 # WireGuard
 # ---------------------------------------------------------------------------
 
-if command -v wg >/dev/null 2>&1; then
+if [ "$os" = "Darwin" ]; then
+    # macOS has no kernel WireGuard, so wireguard-go carries the tunnel and wg
+    # only configures it. Both are needed; having wg alone is not enough.
+    #
+    # Homebrew installs outside the system paths, and sudo does not always pass
+    # the caller's PATH through, so look for both where Homebrew puts them.
+    PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
+
+    if command -v wg >/dev/null 2>&1 && command -v wireguard-go >/dev/null 2>&1; then
+        say "WireGuard tools already present"
+    else
+        brew=""
+        for candidate in /opt/homebrew/bin/brew /usr/local/bin/brew; do
+            if [ -x "$candidate" ]; then
+                brew="$candidate"
+                break
+            fi
+        done
+
+        [ -n "$brew" ] || die "Homebrew is not installed; install it from https://brew.sh, then run this again"
+
+        # Homebrew refuses to run as root, so drop back to the invoking user.
+        [ -n "${SUDO_USER:-}" ] && [ "$SUDO_USER" != "root" ] \
+            || die "run this with sudo from your own account, or first run: brew install wireguard-tools wireguard-go"
+
+        say "Installing wireguard-tools and wireguard-go via Homebrew"
+        sudo -u "$SUDO_USER" "$brew" install wireguard-tools wireguard-go
+
+        command -v wg >/dev/null 2>&1 || die "wg is still missing after installing wireguard-tools"
+        command -v wireguard-go >/dev/null 2>&1 || die "wireguard-go is still missing after installing it"
+    fi
+elif command -v wg >/dev/null 2>&1; then
     say "WireGuard tools already present"
-elif [ "$os" = "Linux" ]; then
+else
     say "Installing wireguard-tools"
     if command -v apt-get >/dev/null 2>&1; then
         apt-get update -qq && apt-get install -y wireguard-tools
@@ -86,11 +117,6 @@ elif [ "$os" = "Linux" ]; then
     else
         die "no supported package manager found; install wireguard-tools yourself"
     fi
-else
-    # Homebrew refuses to run as root, so drop back to the invoking user.
-    [ -n "${SUDO_USER:-}" ] || die "install wireguard-tools and wireguard-go with Homebrew first"
-    say "Installing wireguard-tools and wireguard-go via Homebrew"
-    sudo -u "$SUDO_USER" brew install wireguard-tools wireguard-go
 fi
 
 if [ "$os" = "Linux" ] && ! command -v nft >/dev/null 2>&1; then
@@ -224,6 +250,12 @@ if [ "$os" = "Darwin" ]; then
     <key>RunAtLoad</key><true/>
     <key>KeepAlive</key><true/>
     <key>UserName</key><string>root</string>
+    <key>EnvironmentVariables</key>
+    <dict>
+        <!-- launchd's default PATH leaves out Homebrew, where wg and
+             wireguard-go live, and the agent runs both by name. -->
+        <key>PATH</key><string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+    </dict>
     <key>StandardOutPath</key><string>/var/log/hyperlocal-agent.log</string>
     <key>StandardErrorPath</key><string>/var/log/hyperlocal-agent.log</string>
 </dict>

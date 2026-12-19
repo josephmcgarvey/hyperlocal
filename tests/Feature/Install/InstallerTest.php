@@ -119,6 +119,26 @@ it('serves the shell installer as a script rather than a download', function () 
         ->assertHeader('Content-Type', 'text/x-shellscript; charset=utf-8');
 });
 
+it('requires wireguard-go as well as wg before treating a Mac as ready', function () {
+    // wg only configures a tunnel; on macOS wireguard-go is what carries it.
+    // Checking for wg alone let a Mac with only wireguard-tools skip the
+    // install and then fail to bring the tunnel up.
+    $script = $this->get('/install')->assertOk()->getContent();
+
+    expect($script)->toContain('command -v wg >/dev/null 2>&1 && command -v wireguard-go >/dev/null 2>&1')
+        ->and($script)->toContain('/opt/homebrew/bin/brew')
+        ->and($script)->toContain('"$brew" install wireguard-tools wireguard-go');
+});
+
+it('gives the macOS service a PATH that reaches Homebrew', function () {
+    // launchd's default PATH is /usr/bin:/bin:/usr/sbin:/sbin, and the agent
+    // runs wg and wireguard-go by name.
+    $script = $this->get('/install')->assertOk()->getContent();
+
+    expect($script)->toContain('<key>EnvironmentVariables</key>')
+        ->and($script)->toContain('<string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>');
+});
+
 it('serves the same shell installer at /install.sh, for hosts that allow it', function () {
     // Laravel Cloud refuses any `.sh` path at its nginx, so `/install` is the
     // published path — but commands already handed out name `/install.sh`.
