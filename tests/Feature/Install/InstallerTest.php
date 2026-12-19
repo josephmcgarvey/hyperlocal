@@ -44,7 +44,7 @@ it('serves an install script with this control plane baked in', function (string
     expect($response->getContent())
         ->toContain('https://control.example')
         ->not->toContain('__SERVER_URL__');
-})->with(['/install.sh', '/install.ps1']);
+})->with(['/install', '/install.sh', '/install.ps1']);
 
 it('keeps an existing identity when a token is supplied as well', function (string $path, string $enrol) {
     // Both installers tested the token first, and the agent refuses to replace
@@ -56,7 +56,7 @@ it('keeps an existing identity when a token is supplied as well', function (stri
 
     expect(strpos($script, 'state.json'))->toBeLessThan(strpos($script, $enrol));
 })->with([
-    'shell' => ['/install.sh', '"$BIN" enroll'],
+    'shell' => ['/install', '"$BIN" enroll'],
     'powershell' => ['/install.ps1', '$Staged enroll'],
 ]);
 
@@ -108,15 +108,22 @@ it('registers a Windows agent task that survives a laptop running on battery', f
 });
 
 it('does not let an installer be cached, since it carries the host URL', function () {
-    $this->get('/install.sh')->assertOk();
+    $this->get('/install')->assertOk();
 
-    expect($this->get('/install.sh')->headers->get('Cache-Control'))->toContain('no-store');
+    expect($this->get('/install')->headers->get('Cache-Control'))->toContain('no-store');
 });
 
 it('serves the shell installer as a script rather than a download', function () {
-    $this->get('/install.sh')
+    $this->get('/install')
         ->assertOk()
         ->assertHeader('Content-Type', 'text/x-shellscript; charset=utf-8');
+});
+
+it('serves the same shell installer at /install.sh, for hosts that allow it', function () {
+    // Laravel Cloud refuses any `.sh` path at its nginx, so `/install` is the
+    // published path — but commands already handed out name `/install.sh`.
+    expect($this->get('/install.sh')->assertOk()->getContent())
+        ->toBe($this->get('/install')->getContent());
 });
 
 /*

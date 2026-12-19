@@ -31,6 +31,11 @@ use Illuminate\Support\Facades\Route;
 */
 
 Route::middleware('throttle:installer')->group(function () {
+    // `/install` is the published path. Laravel Cloud's nginx refuses any path
+    // ending in `.sh` with a 403 before it reaches the application, so
+    // `/install.sh` only works where nothing in front of Laravel does that. It
+    // is kept for those hosts and for commands already handed out.
+    Route::get('/install', [InstallScriptController::class, 'shell']);
     Route::get('/install.sh', [InstallScriptController::class, 'shell']);
     Route::get('/install.ps1', [InstallScriptController::class, 'powershell']);
     Route::get('/agent/download/{platform}', AgentDownloadController::class);

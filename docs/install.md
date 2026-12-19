@@ -24,13 +24,17 @@ machine needs one command and no prior setup. Create an enrollment token in the
 panel first, then on the machine:
 
 ```bash
-curl -fsSL https://your-control-plane/install.sh | sudo sh
+curl -fsSL https://your-control-plane/install | sudo sh
 ```
 
 ```powershell
 # Windows, from an elevated PowerShell
 irm https://your-control-plane/install.ps1 | iex
 ```
+
+The shell installer is also served at `/install.sh`, but use `/install`: some
+hosts, Laravel Cloud among them, refuse any path ending in `.sh` with a 403
+before the request reaches the control plane.
 
 There is nothing to paste in. The machine prints a short code:
 
@@ -65,7 +69,7 @@ For a machine with nobody at a keyboard, pass a token instead and it joins
 without waiting:
 
 ```bash
-curl -fsSL https://your-control-plane/install.sh | sudo sh -s -- --token hl_YOURTOKEN
+curl -fsSL https://your-control-plane/install | sudo sh -s -- --token hl_YOURTOKEN
 ```
 
 ```powershell
@@ -99,7 +103,7 @@ Re-run the installer with no token. The device keeps its identity, address and
 keys; only the binary and the service definition are replaced.
 
 ```bash
-curl -fsSL https://your-control-plane/install.sh | sudo sh
+curl -fsSL https://your-control-plane/install | sudo sh
 ```
 
 To see which machines are behind, open **Administration → Agent health**. It

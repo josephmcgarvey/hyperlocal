@@ -52,7 +52,7 @@ it('keeps the installer paths clear of the panel', function (string $path) {
     // These sit alongside the panel at the root rather than inside it, so a
     // resource slug must never shadow one of them.
     $this->get($path)->assertOk();
-})->with(['/install.sh', '/install.ps1']);
+})->with(['/install', '/install.sh', '/install.ps1']);
 
 it('renders each list page for an operator', function (string $page) {
     $this->actingAs(User::factory()->operator()->create());

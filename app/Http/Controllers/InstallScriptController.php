@@ -9,7 +9,7 @@ use Illuminate\Http\Response;
  *
  * The point is that a machine needs one command and no prior knowledge:
  *
- *     curl -fsSL https://control.example/install.sh | sudo sh -s -- --token hl_…
+ *     curl -fsSL https://control.example/install | sudo sh -s -- --token hl_…
  *
  * Public and unauthenticated by necessity — it runs before the device has any
  * credential. It discloses only the URL the caller already typed to reach it.

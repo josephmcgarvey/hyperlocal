@@ -549,7 +549,7 @@ curl -s -o /dev/null -w "%{http_code}\n" \
 **Perform this step on:** each machine you are adding.
 
 ```bash
-curl -fsSL https://hyperlocal.yourdomain.com/install.sh | sudo sh
+curl -fsSL https://hyperlocal.yourdomain.com/install | sudo sh
 ```
 
 ```powershell
@@ -603,7 +603,7 @@ For an unattended install, create an enrollment token under **Network →
 Enrollment tokens** and pass it instead. The machine joins without waiting.
 
 ```bash
-curl -fsSL https://hyperlocal.yourdomain.com/install.sh | sudo sh -s -- --token hl_YOURTOKEN
+curl -fsSL https://hyperlocal.yourdomain.com/install | sudo sh -s -- --token hl_YOURTOKEN
 ```
 
 ```powershell

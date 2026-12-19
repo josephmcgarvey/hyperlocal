@@ -7,7 +7,7 @@ whole thing — there is no third party in the middle, and no account to create.
 
 ```bash
 # on the machine you want to add
-curl -fsSL https://your-control-plane/install.sh | sudo sh
+curl -fsSL https://your-control-plane/install | sudo sh
 ```
 
 That prints a short code. Type it into the panel, approve it, and the machine
@@ -136,14 +136,14 @@ publish them with:
 cd agent && make release      # writes dist/ for every supported platform
 ```
 
-Until that is configured, `/install.sh` runs but the agent download returns
+Until that is configured, `/install` runs but the agent download returns
 `424` with a message saying so.
 
 ## Adding machines
 
 ```bash
 # Linux and macOS
-curl -fsSL https://your-control-plane/install.sh | sudo sh
+curl -fsSL https://your-control-plane/install | sudo sh
 
 # Windows, from an elevated PowerShell
 irm https://your-control-plane/install.ps1 | iex
@@ -169,7 +169,7 @@ people access to a server.
 |---|---|
 | `app/` | Control plane: models, policies, Filament resources, `/api/v1` controllers, ACL compiler |
 | `agent/` | Go agent and relay, no third-party dependencies |
-| `resources/install/` | The installer scripts served at `/install.sh` and `/install.ps1` |
+| `resources/install/` | The installer scripts served at `/install` (also `/install.sh`) and `/install.ps1` |
 | `docs/` | Everything above, in depth |
 | `tests/` | `Unit`, `Feature` and `Integration` suites |
 

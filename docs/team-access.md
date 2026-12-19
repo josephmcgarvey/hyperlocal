@@ -90,7 +90,7 @@ secret, so it is safe to send over chat or email.
 > Install the agent by running one command. On Linux or macOS:
 >
 > ```bash
-> curl -fsSL https://hyperlocal.yourdomain.com/install.sh | sudo sh
+> curl -fsSL https://hyperlocal.yourdomain.com/install | sudo sh
 > ```
 >
 > On Windows, from a PowerShell window opened as Administrator:

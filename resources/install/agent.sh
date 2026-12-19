@@ -5,7 +5,7 @@
 # Served by the control plane, which substitutes its own URL below, so a machine
 # needs one command and no prior knowledge of where anything lives:
 #
-#   curl -fsSL __SERVER_URL__/install.sh | sudo sh
+#   curl -fsSL __SERVER_URL__/install | sudo sh
 #
 # With no token it prints a short code to type into the panel. Pass
 # --token hl_… instead to join without anyone at a keyboard.
@@ -39,7 +39,7 @@ while [ $# -gt 0 ]; do
         --interface) INTERFACE="${2:-}"; shift 2 ;;
         --server)    SERVER="${2:-}"; shift 2 ;;
         -h|--help)
-            echo "usage: install.sh --token TOKEN [--ssh-user NAME] [--interface NAME]"
+            echo "usage: install --token TOKEN [--ssh-user NAME] [--interface NAME]"
             exit 0
             ;;
         *) die "unknown option: $1" ;;
