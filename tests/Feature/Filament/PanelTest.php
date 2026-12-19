@@ -66,6 +66,23 @@ it('renders each list page for an operator', function (string $page) {
     ListAuditEvents::class,
 ]);
 
+it('spreads every table page across the full width', function (string $path) {
+    // Filament caps page content at 7xl by default, which leaves wide tables
+    // like devices and the audit log scrolling sideways on a large screen.
+    $this->actingAs(User::factory()->admin()->create());
+
+    $this->get($path)->assertOk()->assertSee('fi-width-full', escape: false);
+})->with([
+    '/networks', '/devices', '/enrollment-tokens', '/acl-rules',
+    '/audit-events', '/users', '/tags', '/groups',
+]);
+
+it('keeps forms at the default width', function () {
+    $this->actingAs(User::factory()->admin()->create());
+
+    $this->get('/networks/create')->assertOk()->assertDontSee('fi-width-full', escape: false);
+});
+
 it('hides operator management from non-admins', function () {
     $this->actingAs(User::factory()->operator()->create());
 
