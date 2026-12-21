@@ -10,10 +10,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/josephmcgarvey/hyperlocal-control/agent/internal/api"
-	"github.com/josephmcgarvey/hyperlocal-control/agent/internal/firewall"
-	"github.com/josephmcgarvey/hyperlocal-control/agent/internal/state"
-	"github.com/josephmcgarvey/hyperlocal-control/agent/internal/wgconf"
+	"github.com/josephmcgarvey/hyperlocal/agent/internal/api"
+	"github.com/josephmcgarvey/hyperlocal/agent/internal/firewall"
+	"github.com/josephmcgarvey/hyperlocal/agent/internal/state"
+	"github.com/josephmcgarvey/hyperlocal/agent/internal/wgconf"
 )
 
 // fakeApplier records what the agent asked it to install.

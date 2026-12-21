@@ -167,8 +167,8 @@ sudo mkdir -p /var/www
 sudo chown $USER:$USER /var/www
 cd /var/www
 
-git clone https://github.com/josephmcgarvey/hyperlocal-control.git
-cd hyperlocal-control
+git clone https://github.com/josephmcgarvey/hyperlocal.git
+cd hyperlocal
 ```
 
 If the repository is private, GitHub will ask you to authenticate. The most

@@ -8,7 +8,7 @@
 BIN_DIR := ../bin
 DIST_DIR := ../dist
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
-MODULE  := github.com/josephmcgarvey/hyperlocal-control/agent
+MODULE  := github.com/josephmcgarvey/hyperlocal/agent
 
 # VERSION is stamped into the binary, not just computed. Without the -X the
 # agent falls back to its compiled-in default and reports that to the control

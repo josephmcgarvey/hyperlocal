@@ -3,7 +3,7 @@ package relayserver
 import (
 	"testing"
 
-	"github.com/josephmcgarvey/hyperlocal-control/agent/internal/relayproto"
+	"github.com/josephmcgarvey/hyperlocal/agent/internal/relayproto"
 )
 
 // Silence here is what let a relay restart break every relayed tunnel until

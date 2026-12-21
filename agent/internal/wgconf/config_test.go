@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/josephmcgarvey/hyperlocal-control/agent/internal/api"
+	"github.com/josephmcgarvey/hyperlocal/agent/internal/api"
 )
 
 func peerMapWith(peers ...api.Peer) *api.PeerMap {

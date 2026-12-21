@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/josephmcgarvey/hyperlocal-control/agent/internal/relayproto"
+	"github.com/josephmcgarvey/hyperlocal/agent/internal/relayproto"
 )
 
 const secret = "relay-shared-secret"

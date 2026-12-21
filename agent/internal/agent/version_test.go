@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/josephmcgarvey/hyperlocal-control/agent/internal/api"
-	"github.com/josephmcgarvey/hyperlocal-control/agent/internal/state"
+	"github.com/josephmcgarvey/hyperlocal/agent/internal/api"
+	"github.com/josephmcgarvey/hyperlocal/agent/internal/state"
 )
 
 // agentWithLog returns an agent whose log output can be read back.

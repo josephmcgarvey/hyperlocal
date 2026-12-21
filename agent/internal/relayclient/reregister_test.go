@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/josephmcgarvey/hyperlocal-control/agent/internal/relayserver"
+	"github.com/josephmcgarvey/hyperlocal/agent/internal/relayserver"
 )
 
 // startRestartableRelay runs a relay whose process can be replaced without its

@@ -8,8 +8,8 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/josephmcgarvey/hyperlocal-control/agent/internal/api"
-	"github.com/josephmcgarvey/hyperlocal-control/agent/internal/state"
+	"github.com/josephmcgarvey/hyperlocal/agent/internal/api"
+	"github.com/josephmcgarvey/hyperlocal/agent/internal/state"
 )
 
 // peerWithDeadEndpoint is a peer the control plane gave an endpoint that will

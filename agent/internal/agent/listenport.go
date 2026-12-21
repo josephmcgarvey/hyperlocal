@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"net"
 
-	"github.com/josephmcgarvey/hyperlocal-control/agent/internal/wgconf"
+	"github.com/josephmcgarvey/hyperlocal/agent/internal/wgconf"
 )
 
 // checkListenPort reports whether something other than this agent's own tunnel

@@ -55,7 +55,7 @@ a Cloud shell is named explicitly.
 ## 1. Create the application
 
 Create an organization and an application in Laravel Cloud, then connect the
-application to the `hyperlocal-control` repository. Cloud detects the Laravel
+application to the `hyperlocal` repository. Cloud detects the Laravel
 application automatically.
 
 Set the PHP version to **8.5** in the environment's settings. The application's
@@ -514,14 +514,14 @@ Download the binary that matches the machine's platform.
 ```bash
 # Linux
 curl -fsSL -o hyperlocal-agent \
-  https://github.com/josephmcgarvey/hyperlocal-control/releases/download/v0.4.0/hyperlocal-agent-linux-amd64
+  https://github.com/josephmcgarvey/hyperlocal/releases/download/v0.4.0/hyperlocal-agent-linux-amd64
 chmod +x hyperlocal-agent
 ```
 
 ```powershell
 # Windows
 Invoke-WebRequest -OutFile hyperlocal-agent.exe `
-  https://github.com/josephmcgarvey/hyperlocal-control/releases/download/v0.4.0/hyperlocal-agent-windows-amd64.exe
+  https://github.com/josephmcgarvey/hyperlocal/releases/download/v0.4.0/hyperlocal-agent-windows-amd64.exe
 ```
 
 Machines do not fetch from the repository directly. The installer downloads

@@ -16,7 +16,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/josephmcgarvey/hyperlocal-control/agent/internal/relayproto"
+	"github.com/josephmcgarvey/hyperlocal/agent/internal/relayproto"
 )
 
 // SessionTTL is how long a registration survives without traffic.

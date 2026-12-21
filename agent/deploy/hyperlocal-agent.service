@@ -1,6 +1,6 @@
 [Unit]
 Description=Hyperlocal agent
-Documentation=https://github.com/josephmcgarvey/hyperlocal-control
+Documentation=https://github.com/josephmcgarvey/hyperlocal
 After=network-online.target
 Wants=network-online.target
 

@@ -15,12 +15,12 @@ import (
 	"slices"
 	"time"
 
-	"github.com/josephmcgarvey/hyperlocal-control/agent/internal/api"
-	"github.com/josephmcgarvey/hyperlocal-control/agent/internal/firewall"
-	"github.com/josephmcgarvey/hyperlocal-control/agent/internal/relayclient"
-	"github.com/josephmcgarvey/hyperlocal-control/agent/internal/state"
-	"github.com/josephmcgarvey/hyperlocal-control/agent/internal/wgconf"
-	"github.com/josephmcgarvey/hyperlocal-control/agent/internal/wgkey"
+	"github.com/josephmcgarvey/hyperlocal/agent/internal/api"
+	"github.com/josephmcgarvey/hyperlocal/agent/internal/firewall"
+	"github.com/josephmcgarvey/hyperlocal/agent/internal/relayclient"
+	"github.com/josephmcgarvey/hyperlocal/agent/internal/state"
+	"github.com/josephmcgarvey/hyperlocal/agent/internal/wgconf"
+	"github.com/josephmcgarvey/hyperlocal/agent/internal/wgkey"
 )
 
 // Version is the agent version reported to the control plane, and shown by

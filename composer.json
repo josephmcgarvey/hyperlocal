@@ -1,6 +1,6 @@
 {
     "$schema": "https://getcomposer.org/schema.json",
-    "name": "josephmcgarvey/hyperlocal-control",
+    "name": "josephmcgarvey/hyperlocal",
     "type": "project",
     "description": "Hyperlocal: a self-hosted control plane for private device networking.",
     "keywords": ["wireguard", "networking", "vpn", "laravel", "filament"],

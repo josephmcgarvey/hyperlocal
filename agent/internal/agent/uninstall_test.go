@@ -8,7 +8,7 @@ import (
 	"os"
 	"testing"
 
-	"github.com/josephmcgarvey/hyperlocal-control/agent/internal/state"
+	"github.com/josephmcgarvey/hyperlocal/agent/internal/state"
 )
 
 func TestVerifyTranslatesWhatTheServerSaysAboutThisIdentity(t *testing.T) {

@@ -8,7 +8,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/josephmcgarvey/hyperlocal-control/agent/internal/api"
+	"github.com/josephmcgarvey/hyperlocal/agent/internal/api"
 )
 
 // DefaultListenPort is the UDP port the agent listens on by default.

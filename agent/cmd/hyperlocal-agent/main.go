@@ -16,11 +16,11 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/josephmcgarvey/hyperlocal-control/agent/internal/agent"
-	"github.com/josephmcgarvey/hyperlocal-control/agent/internal/firewall"
-	"github.com/josephmcgarvey/hyperlocal-control/agent/internal/service"
-	"github.com/josephmcgarvey/hyperlocal-control/agent/internal/state"
-	"github.com/josephmcgarvey/hyperlocal-control/agent/internal/wgconf"
+	"github.com/josephmcgarvey/hyperlocal/agent/internal/agent"
+	"github.com/josephmcgarvey/hyperlocal/agent/internal/firewall"
+	"github.com/josephmcgarvey/hyperlocal/agent/internal/service"
+	"github.com/josephmcgarvey/hyperlocal/agent/internal/state"
+	"github.com/josephmcgarvey/hyperlocal/agent/internal/wgconf"
 )
 
 const usage = `hyperlocal-agent %s
