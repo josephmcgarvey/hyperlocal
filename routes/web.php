@@ -37,6 +37,7 @@ Route::middleware('throttle:installer')->group(function () {
     // is kept for those hosts and for commands already handed out.
     Route::get('/install', [InstallScriptController::class, 'shell']);
     Route::get('/install.sh', [InstallScriptController::class, 'shell']);
+    Route::get('/install/mac', [InstallScriptController::class, 'mac']);
     Route::get('/install.ps1', [InstallScriptController::class, 'powershell']);
     Route::get('/agent/download/{platform}', AgentDownloadController::class);
 

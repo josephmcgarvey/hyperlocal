@@ -21,10 +21,15 @@ stated otherwise, the machine is the client that is joining the network.
 
 The control plane serves an installer with its own address already in it, so a
 machine needs one command and no prior setup. Create an enrollment token in the
-panel first, then on the machine:
+panel first if you want an unattended install, then on the machine:
 
 ```bash
 curl -fsSL https://your-control-plane/install | sudo sh
+```
+
+```zsh
+# macOS, from your own account without sudo; also installs Homebrew
+curl -fsSL https://your-control-plane/install/mac | zsh
 ```
 
 ```powershell
@@ -367,39 +372,58 @@ hyperlocal-agent status
 **Perform these steps on:** each macOS client machine, as a user with
 administrator rights.
 
-### 1. Install Homebrew
+### 1. Run the setup command
 
-Homebrew is the one thing to install yourself. The installer uses it to fetch
-WireGuard, but cannot install Homebrew itself. If `brew --version` already
-works, skip to the next step.
+Open Terminal on the Mac and run this from your own account, **without**
+`sudo`:
+
+```bash
+curl -fsSL https://your-control-plane/install/mac | zsh
+```
+
+The command does everything in order:
+
+1. Asks for your Mac password once. The account must be an administrator.
+2. Installs Homebrew if it is missing. The first install also downloads the
+   Xcode Command Line Tools, which can take several minutes.
+3. Adds Homebrew to your PATH in `~/.zprofile`, so `brew` and `wg` work in
+   every new Terminal window.
+4. Runs the agent installer, which installs WireGuard, the agent and its
+   service.
+5. Prints a short registration code and waits.
+
+Enter the code under **Network → Activate a device** in the panel, choosing the
+network and tags, and the machine connects within a few seconds. To join
+without the code, pass a token: `… | zsh -s -- --token hl_…`, as described
+under [Unattended installs](#unattended-installs).
+
+Do not run it with `sudo`: Homebrew refuses to install as root, so the command
+stops and says so.
+
+#### Doing the same steps by hand
+
+If Homebrew is already set up, or you would rather run each step yourself,
+install Homebrew without `sudo`:
 
 ```bash
 /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
 ```
 
-Do not run it with `sudo`; Homebrew refuses to install as root. When it
-finishes it prints a **Next steps** section — run the commands it lists. On an
-Apple Silicon Mac those put `/opt/homebrew/bin` on your PATH:
+Then run the commands from its **Next steps** section. On an Apple Silicon Mac
+those put `/opt/homebrew/bin` on your PATH:
 
 ```bash
 echo 'eval "$(/opt/homebrew/bin/brew shellenv)"' >> ~/.zprofile
 eval "$(/opt/homebrew/bin/brew shellenv)"
 ```
 
-### 2. Run the installer
+Then run the agent installer with `sudo`, from your own account rather than a
+root shell. It installs WireGuard with Homebrew as your user, then prints the
+registration code:
 
 ```bash
 curl -fsSL https://your-control-plane/install | sudo sh
 ```
-
-Run it with `sudo` from your own account rather than from a root shell: it
-installs WireGuard with Homebrew, which refuses to run as root, so it drops back
-to your user for that step.
-
-It prints a short code. Enter it under **Network → Activate a device** in the
-panel, choosing the network and tags, and the machine connects within a few
-seconds. Pass `-s -- --token hl_…` instead to join without the code, as
-described under [Unattended installs](#unattended-installs).
 
 What the installer does on a Mac:
 
@@ -423,7 +447,7 @@ that PATH, and logs `starting wireguard-go … is it installed?` even though it
 is. Run the installer again to replace the daemon; the device keeps its
 identity, address and keys.
 
-### 3. Confirm that it worked
+### 2. Confirm that it worked
 
 ```bash
 sudo launchctl list | grep hyperlocal

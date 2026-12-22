@@ -44,7 +44,7 @@ it('serves an install script with this control plane baked in', function (string
     expect($response->getContent())
         ->toContain('https://control.example')
         ->not->toContain('__SERVER_URL__');
-})->with(['/install', '/install.sh', '/install.ps1']);
+})->with(['/install', '/install.sh', '/install/mac', '/install.ps1']);
 
 it('keeps an existing identity when a token is supplied as well', function (string $path, string $enrol) {
     // Both installers tested the token first, and the agent refuses to replace
@@ -380,4 +380,41 @@ it('moves the old Windows binary aside rather than overwriting it in place', fun
     // The old binary is put back if the new one cannot be moved into place.
     expect($swap)->toContain('$retired')
         ->and($swap)->toContain('Move-Item -Path $retired -Destination $To');
+});
+
+/*
+|--------------------------------------------------------------------------
+| The Mac setup script
+|--------------------------------------------------------------------------
+*/
+
+it('runs the whole Mac setup only once it has been downloaded in full', function () {
+    // zsh reads a piped script as it runs it. Wrapping everything in a function
+    // called on the last line means a truncated download runs nothing, and a
+    // command that reads stdin cannot swallow the rest of the script.
+    $script = trim($this->get('/install/mac')->assertOk()->getContent());
+
+    expect($script)
+        ->toContain('main() {')
+        ->toEndWith('main "$@"');
+});
+
+it('installs Homebrew without prompts and as the signed-in user', function () {
+    $script = $this->get('/install/mac')->assertOk()->getContent();
+
+    expect($script)
+        ->toContain('NONINTERACTIVE=1')
+        ->toContain('EUID != 0')
+        ->toContain('sudo -v');
+});
+
+it('adds Homebrew to the PATH and then hands over to the agent installer', function () {
+    config(['app.url' => 'https://control.example']);
+
+    $script = $this->get('/install/mac')->assertOk()->getContent();
+
+    expect(strpos($script, '.zprofile'))
+        ->toBeGreaterThan(strpos($script, 'NONINTERACTIVE=1'))
+        ->toBeLessThan(strpos($script, '"$server/install"'))
+        ->and($script)->toContain('sudo sh -s -- "$@"');
 });

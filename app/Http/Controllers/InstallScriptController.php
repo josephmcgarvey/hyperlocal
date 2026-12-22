@@ -21,6 +21,14 @@ class InstallScriptController extends Controller
         return $this->script('agent.sh', 'text/x-shellscript');
     }
 
+    /**
+     * Sets up a Mac from nothing: Homebrew, the PATH, then the agent installer.
+     */
+    public function mac(): Response
+    {
+        return $this->script('mac.zsh', 'text/plain');
+    }
+
     public function powershell(): Response
     {
         return $this->script('agent.ps1', 'text/plain');
