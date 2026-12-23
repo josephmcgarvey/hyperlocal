@@ -418,3 +418,75 @@ it('adds Homebrew to the PATH and then hands over to the agent installer', funct
         ->toBeLessThan(strpos($script, '"$server/install"'))
         ->and($script)->toContain('sudo sh -s -- "$@"');
 });
+
+it('follows GitHub API redirects itself when the repository has been renamed', function () {
+    // After a rename the old name still finds the release, but the asset
+    // request answers 301 with another api.github.com address. That address
+    // serves JSON describing the file, and passing it on installed the JSON as
+    // the agent. Only a redirect away from the API may reach the installer.
+    configureReleases();
+
+    Http::fake([
+        'api.github.com/repos/owner/repo/releases/latest' => Http::response([
+            'assets' => [['id' => 42, 'name' => 'hyperlocal-agent-linux-amd64']],
+        ]),
+        'api.github.com/repos/owner/repo/releases/assets/42' => Http::response(
+            '', 301, ['Location' => 'https://api.github.com/repositories/7/releases/assets/42'],
+        ),
+        'api.github.com/repositories/7/releases/assets/42' => Http::response(
+            '', 302, ['Location' => 'https://objects.example/signed/hyperlocal-agent'],
+        ),
+    ]);
+
+    $this->get('/agent/download/linux-amd64')
+        ->assertRedirect('https://objects.example/signed/hyperlocal-agent');
+});
+
+it('asks for the asset at the address the release reports', function () {
+    configureReleases();
+
+    Http::fake([
+        'api.github.com/repos/owner/repo/releases/latest' => Http::response([
+            'assets' => [[
+                'id' => 42,
+                'name' => 'hyperlocal-agent-linux-amd64',
+                'url' => 'https://api.github.com/repos/owner/renamed/releases/assets/42',
+            ]],
+        ]),
+        'api.github.com/repos/owner/renamed/releases/assets/42' => Http::response(
+            '', 302, ['Location' => 'https://objects.example/signed/hyperlocal-agent'],
+        ),
+    ]);
+
+    $this->get('/agent/download/linux-amd64')
+        ->assertRedirect('https://objects.example/signed/hyperlocal-agent');
+});
+
+it('refuses an API redirect loop rather than handing it to the installer', function () {
+    configureReleases();
+
+    Http::fake([
+        'api.github.com/repos/owner/repo/releases/latest' => Http::response([
+            'assets' => [['id' => 42, 'name' => 'hyperlocal-agent-linux-amd64']],
+        ]),
+        'api.github.com/*' => Http::response(
+            '', 301, ['Location' => 'https://api.github.com/repos/owner/repo/releases/assets/42'],
+        ),
+    ]);
+
+    $this->get('/agent/download/linux-amd64')->assertStatus(424);
+});
+
+it('checks that the download is a program before installing it', function () {
+    $script = $this->get('/install')->assertOk()->getContent();
+
+    expect($script)->toContain('7f454c46|cffaedfe|cefaedfe|cafebabe')
+        ->and(strpos($script, '7f454c46'))->toBeLessThan(strpos($script, 'install -m 0755 "$tmp" "$BIN"'));
+});
+
+it('still installs WireGuard when apt-get update fails', function () {
+    $script = $this->get('/install')->assertOk()->getContent();
+
+    expect($script)->not->toContain('apt-get update -qq && apt-get install')
+        ->toContain('apt-get update -qq || warn');
+});

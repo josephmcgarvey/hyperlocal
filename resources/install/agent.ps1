@@ -141,6 +141,14 @@ catch {
     throw "Could not download the agent from $Server. ($_)"
 }
 
+# Refuse anything that is not a Windows program. A misconfigured download once
+# handed back GitHub's JSON description of the file instead of the file.
+$magic = [System.IO.File]::ReadAllBytes($Staged) | Select-Object -First 2
+if ($magic.Count -lt 2 -or $magic[0] -ne 0x4D -or $magic[1] -ne 0x5A) {
+    Remove-Item $Staged -Force -ErrorAction SilentlyContinue
+    throw "The download from $url is not an agent program. Check the release settings under System settings, Agents."
+}
+
 Unblock-File $Staged
 
 # The state directory holds this device's private key, so it is restricted to

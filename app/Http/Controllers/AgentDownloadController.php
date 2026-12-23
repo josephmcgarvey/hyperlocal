@@ -104,30 +104,48 @@ class AgentDownloadController extends Controller
             throw new HttpException(424, 'Could not read the agent release: '.$reason.'.');
         }
 
-        $assetId = collect($release->json('assets') ?? [])
-            ->firstWhere('name', $name)['id'] ?? null;
+        $asset = collect($release->json('assets') ?? [])->firstWhere('name', $name);
 
-        if ($assetId === null) {
+        if ($asset === null) {
             $published = collect($release->json('assets') ?? [])->pluck('name')->implode(', ');
 
             throw new HttpException(404, "That release publishes no build named {$name}. It has: ".($published ?: 'no assets at all').'.');
         }
 
-        // Redirects are not followed on purpose. GitHub answers with a 302 to
-        // a signed URL, and following it would forward the Authorization header
-        // to storage, which rejects the request.
-        $asset = Http::withToken($token)
-            ->withHeaders(['Accept' => 'application/octet-stream'])
-            ->withoutRedirecting()
-            ->timeout(10)
-            ->get("https://api.github.com/repos/{$repository}/releases/assets/{$assetId}");
+        // The asset's own API address, as the release reports it, rather than
+        // one built from the configured name: after a repository is renamed,
+        // the old name still finds the release, but only through a redirect.
+        $url = $asset['url'] ?? "https://api.github.com/repos/{$repository}/releases/assets/{$asset['id']}";
 
-        $location = $asset->header('Location');
+        // Redirects are not followed automatically. GitHub answers with a 302
+        // to a signed storage URL, and following it would forward the
+        // Authorization header to storage, which rejects the request.
+        //
+        // A redirect back to api.github.com is a different thing: a renamed or
+        // moved repository answers 301 or 307 with another API address. That
+        // address returns JSON describing the file, not the file, so handing it
+        // to the installer installed JSON as the agent. Those hops are followed
+        // here, with the token, until GitHub points somewhere that serves bytes.
+        for ($hop = 0; $hop < 5; $hop++) {
+            $response = Http::withToken($token)
+                ->withHeaders(['Accept' => 'application/octet-stream'])
+                ->withoutRedirecting()
+                ->timeout(10)
+                ->get($url);
 
-        if (blank($location)) {
-            throw new HttpException(424, 'The release did not return a download location.');
+            $location = $response->header('Location');
+
+            if (blank($location)) {
+                throw new HttpException(424, 'The release did not return a download location (HTTP '.$response->status().').');
+            }
+
+            if (parse_url($location, PHP_URL_HOST) !== 'api.github.com') {
+                return $location;
+            }
+
+            $url = $location;
         }
 
-        return $location;
+        throw new HttpException(424, 'The release download redirected too many times. Check the repository name under System settings, Agents.');
     }
 }

@@ -109,7 +109,11 @@ elif command -v wg >/dev/null 2>&1; then
 else
     say "Installing wireguard-tools"
     if command -v apt-get >/dev/null 2>&1; then
-        apt-get update -qq && apt-get install -y wireguard-tools
+        # A failing update used to skip the install silently: one stale entry in
+        # sources.list, such as Linode's retired Longview repository, is enough
+        # to fail it. The packages already listed are usually new enough.
+        apt-get update -qq || warn "apt-get update failed; trying the install anyway. Remove the failing entry from /etc/apt/sources.list.d to fix it."
+        apt-get install -y wireguard-tools
     elif command -v dnf >/dev/null 2>&1; then
         dnf install -y wireguard-tools
     elif command -v pacman >/dev/null 2>&1; then
@@ -117,6 +121,7 @@ else
     else
         die "no supported package manager found; install wireguard-tools yourself"
     fi
+    command -v wg >/dev/null 2>&1 || die "wg is still missing after installing wireguard-tools"
 fi
 
 if [ "$os" = "Linux" ] && ! command -v nft >/dev/null 2>&1; then
@@ -136,6 +141,16 @@ url="$SERVER/agent/download/$platform"
 [ -n "$TOKEN" ] && url="$url?token=$TOKEN"
 
 curl -fsSL "$url" -o "$tmp" || die "could not download the agent from $SERVER"
+
+# Refuse anything that is not a program. A misconfigured download once handed
+# back GitHub's JSON description of the file, which was installed and then
+# failed on every line with "not found". ELF on Linux; Mach-O, thin or
+# universal, on a Mac.
+magic="$(head -c 4 "$tmp" | od -An -tx1 | tr -d ' \n')"
+case "$magic" in
+    7f454c46|cffaedfe|cefaedfe|cafebabe) ;;
+    *) die "the download from $url is not an agent program (it starts: $(head -c 60 "$tmp" | tr -d '\n')). Check the release settings under System settings, Agents." ;;
+esac
 
 chmod 0755 "$tmp"
 # /usr/local/bin does not exist on a fresh Apple Silicon Mac, where Homebrew
