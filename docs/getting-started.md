@@ -633,7 +633,7 @@ change, and nothing on the device enforces the outbound half of a rule. See
 
 ## Building the agent yourself
 
-**Perform this step on:** any machine with Go 1.22 or newer.
+**Perform this step on:** any machine with Go 1.26 or newer.
 
 Only if you would rather not use a published build. The installer downloads one
 by default.

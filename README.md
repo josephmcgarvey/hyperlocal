@@ -60,7 +60,7 @@ No WireGuard cryptography and no packet forwarding happen in PHP.
 | Component | Needs |
 |---|---|
 | Control plane | PHP 8.5 with `pdo_pgsql`, PostgreSQL 16, Node.js 24, Composer |
-| Building the agent | Go 1.22 or newer |
+| Building the agent | Go 1.26 or newer |
 | Running the agent | `wireguard-tools` (Linux), `wireguard-tools` + `wireguard-go` (macOS), or [WireGuard for Windows](https://www.wireguard.com/install/) |
 
 **Platform support:** Linux and macOS are fully supported. Windows works, with

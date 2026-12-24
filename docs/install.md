@@ -226,7 +226,7 @@ them.
 
 ## Build the binaries
 
-**Perform these steps on:** any machine with Go 1.22 or newer installed. This is
+**Perform these steps on:** any machine with Go 1.26 or newer installed. This is
 commonly the control plane server.
 
 To build for every supported platform at once, producing the binaries in

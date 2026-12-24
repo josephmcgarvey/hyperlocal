@@ -460,6 +460,19 @@ public key and its traffic. Nothing reads it remotely.
 | Relay shared secret | You | Control plane (encrypted) and the relay host | Never to a device |
 | Relay device token | Control plane, per response | Nowhere — recomputed each time | Yes, to that one device |
 
+### Post-quantum protection
+
+The agent and the relay reach the control plane over HTTPS, and are built with
+Go 1.26, which offers the hybrid `X25519MLKEM768` key exchange by default. A
+control plane or edge proxy that supports it, as Cloudflare does, negotiates
+it, so the bearer tokens, public keys and policy the agent sends and receives
+are protected against traffic recorded now and decrypted by a future quantum
+computer.
+
+The tunnel itself is not yet protected that way. WireGuard's handshake uses
+Curve25519 and has no place for ML-KEM; its only post-quantum measure is an
+optional pre-shared key per pair of peers, which Hyperlocal does not set yet.
+
 ---
 
 ## 8. Reading further
