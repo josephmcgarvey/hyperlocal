@@ -251,3 +251,18 @@ it('claims nothing about versions when no release is configured', function () {
         ->assertJsonPath('meta.latest_agent_version', null)
         ->assertJsonPath('meta.agent_outdated', false);
 });
+
+/*
+ * An agent saves the address it enrolled with and uses it from then on, so a
+ * control plane that moves to a new domain has to say where it now lives.
+ */
+it('tells the agent the address the control plane is configured at', function () {
+    config(['app.url' => 'https://hyperlocal.example.com/']);
+
+    $device = Device::factory()->create();
+
+    $this->withHeaders(agentHeaders($device))
+        ->postJson("/api/v1/devices/{$device->id}/heartbeat", [])
+        ->assertOk()
+        ->assertJsonPath('meta.server_url', 'https://hyperlocal.example.com');
+});

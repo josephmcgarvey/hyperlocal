@@ -329,11 +329,48 @@ One side of each pair has to be reachable, or the relay carries it.
 |---|---|
 | A server with a stable public address | **Yes.** It becomes a direct peer for everything, with no relay hop |
 | A laptop or workstation behind NAT | No. Nothing could forward to it anyway |
-| Two machines behind the same NAT | Only one can hold a forwarded port; the other needs the relay |
+| Several servers behind the same router | **Yes, each on its own port.** See below |
 
-The last row is worth knowing before it surprises you: a port forwarded on a
-router points at exactly one machine, so a second device on that network cannot
-be reached directly however the firewall is set.
+### Several servers behind one router
+
+A port forward points at exactly one machine, and the control plane advertises
+each machine at the router's public address plus that machine's listen port.
+Two servers left on the default port are therefore both advertised as
+`public-address:51827`. Machines outside the building send the second server's
+handshakes to the first, which cannot authenticate them and drops them without
+a word. Machines inside the building reach both servers over the local network,
+so the fault shows only from outside.
+
+To confirm it, run `sudo wg show` on a machine outside the building. The
+affected server's peer shows the shared public address on port 51827 and no
+recent `latest handshake`.
+
+Give every server after the first its own port, and forward that port to it.
+
+1. **On the second server,** run the installer again with a new port. The
+   device keeps its identity, address and keys.
+
+   ```bash
+   curl -fsSL https://your-control-plane/install | sudo LISTEN_PORT=51828 sh
+   ```
+
+   The installer opens the new port in `ufw` when `ufw` is active. Later runs
+   of the installer, such as upgrades, keep the port the server already uses,
+   so `LISTEN_PORT` is needed only when you change it.
+
+2. **On the router,** forward UDP 51828 to that server's LAN address. Leave
+   the existing 51827 forward as it is.
+
+3. **On a machine outside the building,** wait about a minute for the next
+   poll, then check that the peer now shows port 51828 with a recent handshake:
+
+   ```bash
+   sudo wg show
+   nc -vz <server tunnel address> <service port>
+   ```
+
+Use 51829 for a third server, 51830 for a fourth, and so on, each with its own
+forward.
 
 Outbound UDP on that port has to be permitted everywhere, which it normally is.
 Guest and corporate networks that allow only 80 and 443 are the exception, and

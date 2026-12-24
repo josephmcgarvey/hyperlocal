@@ -66,6 +66,9 @@ type controlPlane struct {
 	acks     []api.AckRequest
 	beats    int
 	logouts  int
+
+	// advertise is the server_url the heartbeat reports, if any.
+	advertise string
 }
 
 func newControlPlane(t *testing.T) *controlPlane {
@@ -77,7 +80,11 @@ func newControlPlane(t *testing.T) *controlPlane {
 
 	mux.HandleFunc("/api/v1/devices/dev-1/heartbeat", func(w http.ResponseWriter, r *http.Request) {
 		cp.beats++
-		w.Write([]byte(`{"data":{}}`))
+
+		json.NewEncoder(w).Encode(map[string]any{
+			"data": map[string]any{},
+			"meta": map[string]any{"server_url": cp.advertise},
+		})
 	})
 
 	mux.HandleFunc("/api/v1/devices/dev-1/peer-map", func(w http.ResponseWriter, r *http.Request) {

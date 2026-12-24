@@ -53,6 +53,11 @@ type Endpoint struct {
 
 // HeartbeatResult is what the control plane says back.
 type HeartbeatResult struct {
+	// ServerURL is the address the control plane is configured to be reached
+	// at. It differs from the address the agent used when the control plane
+	// has moved to a new domain and still answers on the old one.
+	ServerURL string
+
 	// LatestVersion is the agent version the control plane is serving.
 	LatestVersion string
 
@@ -69,6 +74,7 @@ type heartbeatEnvelope struct {
 	Meta struct {
 		LatestAgentVersion string `json:"latest_agent_version"`
 		AgentOutdated      bool   `json:"agent_outdated"`
+		ServerURL          string `json:"server_url"`
 	} `json:"meta"`
 }
 

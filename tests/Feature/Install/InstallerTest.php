@@ -490,3 +490,17 @@ it('still installs WireGuard when apt-get update fails', function () {
     expect($script)->not->toContain('apt-get update -qq && apt-get install')
         ->toContain('apt-get update -qq || warn');
 });
+
+it('keeps the listen port of an existing install when none is given', function () {
+    // A second server behind the same router runs on its own forwarded port.
+    // An upgrade that reset it to the default cut it off from everything
+    // outside the building, with nothing on the server reporting a fault.
+    $script = $this->get('/install')->assertOk()->getContent();
+
+    expect($script)
+        ->toContain('LISTEN_PORT="${LISTEN_PORT:-}"')
+        ->toContain('/etc/systemd/system/hyperlocal-agent.service \\')
+        ->toContain('/Library/LaunchDaemons/com.mcgstrategic.hyperlocal-agent.plist 2>/dev/null')
+        ->and(strpos($script, 'LISTEN_PORT="${LISTEN_PORT:-51827}"'))
+        ->toBeLessThan(strpos($script, '--listen-port $LISTEN_PORT'));
+});
