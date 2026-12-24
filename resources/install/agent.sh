@@ -26,7 +26,7 @@ INTERFACE="wg0"
 PREFIX="${PREFIX:-/usr/local}"
 BIN="${PREFIX}/bin/hyperlocal-agent"
 STATE_DIR="${STATE_DIR:-/var/lib/hyperlocal-agent}"
-LISTEN_PORT="${LISTEN_PORT:-51827}"
+LISTEN_PORT="${LISTEN_PORT:-}"
 
 say()  { echo "==> $*"; }
 warn() { echo "    warning: $*" >&2; }
@@ -47,6 +47,18 @@ while [ $# -gt 0 ]; do
 done
 
 [ "$(id -u)" -eq 0 ] || die "run this with sudo: it installs a system service"
+
+# Keep the port an existing install listens on. A second server behind the same
+# router is moved to its own forwarded port, and an upgrade that put it back on
+# the default would silently cut it off from every machine outside the building.
+if [ -z "$LISTEN_PORT" ]; then
+    LISTEN_PORT="$(sed -n \
+        -e 's/.*--listen-port \([0-9][0-9]*\).*/\1/p' \
+        -e 's/.*--listen-port<\/string><string>\([0-9][0-9]*\)<.*/\1/p' \
+        /etc/systemd/system/hyperlocal-agent.service \
+        /Library/LaunchDaemons/com.mcgstrategic.hyperlocal-agent.plist 2>/dev/null | head -n 1)"
+    LISTEN_PORT="${LISTEN_PORT:-51827}"
+fi
 
 # ---------------------------------------------------------------------------
 # Which build to fetch

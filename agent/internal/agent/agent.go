@@ -10,9 +10,11 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"runtime"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/josephmcgarvey/hyperlocal/agent/internal/api"
@@ -70,6 +72,10 @@ type Agent struct {
 	// loggedEndpoints is the endpoint last reported for each peer, so the
 	// choice is logged when it actually changes.
 	loggedEndpoints map[string]string
+
+	// notedServer is the advertised address last warned about, so a move
+	// that cannot happen yet is reported once rather than every minute.
+	notedServer string
 
 	// notedVersion is the available version this agent has already complained
 	// about, so it complains once rather than every poll.
@@ -458,8 +464,78 @@ func (a *Agent) heartbeat(ctx context.Context, client *api.Client) error {
 	}
 
 	a.noteVersion(result)
+	a.followServer(ctx, result.ServerURL)
 
 	return nil
+}
+
+// followServer moves this device to the control plane's new address.
+//
+// The server address is saved at enrolment and used for every request after,
+// so a control plane that moved to a new domain kept its whole fleet on the
+// old one, and re-running the installer did not help: it checks the identity
+// against the saved address too. The control plane now says where it lives in
+// every heartbeat, and the agent switches once the new address answers.
+//
+// The new address must accept this device's own credential before it is
+// saved. That proves it is the same control plane, holding the same records,
+// rather than any server that happens to be named — and a move that is
+// half-finished, with the new domain not yet serving, simply waits for the
+// next heartbeat. An https address is never traded for a plain http one.
+func (a *Agent) followServer(ctx context.Context, advertised string) {
+	current := strings.TrimRight(a.state.ServerURL, "/")
+	next := strings.TrimRight(strings.TrimSpace(advertised), "/")
+
+	if next == "" || strings.EqualFold(next, current) {
+		return
+	}
+
+	if reason := unacceptableServer(current, next); reason != "" {
+		if a.notedServer != next {
+			a.notedServer = next
+			a.log.Warn("not moving to the control plane's advertised address", "address", next, "reason", reason)
+		}
+
+		return
+	}
+
+	_, err := api.New(next, a.state.Token, a.state.DeviceID).PeerMap(ctx)
+	if err != nil && !errors.Is(err, api.ErrNotApproved) {
+		if a.notedServer != next {
+			a.notedServer = next
+			a.log.Warn("the control plane's new address does not accept this device yet; will try again", "address", next, "error", err)
+		}
+
+		return
+	}
+
+	previous := a.state.ServerURL
+	a.state.ServerURL = next
+
+	if err := a.store.Save(a.state); err != nil {
+		a.state.ServerURL = previous
+		a.log.Error("could not save the control plane's new address", "address", next, "error", err)
+
+		return
+	}
+
+	a.notedServer = ""
+	a.log.Info("moved to the control plane's new address", "from", previous, "to", next)
+}
+
+// unacceptableServer explains why an advertised address may not replace the
+// current one, or returns "" when it may.
+func unacceptableServer(current, next string) string {
+	parsed, err := url.Parse(next)
+	if err != nil || parsed.Host == "" || (parsed.Scheme != "https" && parsed.Scheme != "http") {
+		return "it is not an http or https address"
+	}
+
+	if parsed.Scheme == "http" && !strings.HasPrefix(strings.ToLower(current), "http://") {
+		return "it would replace an https address with a plain http one"
+	}
+
+	return ""
 }
 
 // noteVersion says so, once, when this agent is behind what is on offer.

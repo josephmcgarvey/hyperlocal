@@ -256,7 +256,8 @@ Returns `200` with the device representation, and a `meta` block:
   "meta": {
     "latest_agent_version": "0.7.0",
     "agent_outdated": true,
-    "clock_skew_seconds": -1814400
+    "clock_skew_seconds": -1814400,
+    "server_url": "https://hyperlocal.example.com"
   }
 }
 ```
@@ -266,6 +267,7 @@ Returns `200` with the device representation, and a `meta` block:
 | `latest_agent_version` | The version the control plane is serving, or `null` if it cannot tell |
 | `agent_outdated` | Whether this agent is behind that version |
 | `clock_skew_seconds` | How far this device's clock is from the control plane's, or `null` if it reported no time |
+| `server_url` | The control plane's configured address, `APP_URL`. An agent whose saved address differs switches to this one once it accepts the agent's credential |
 
 The control plane decides whether an agent is behind, rather than shipping
 version arithmetic to every platform and hoping they agree: versions come from

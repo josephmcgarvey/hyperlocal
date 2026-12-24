@@ -91,6 +91,7 @@ func (c *Client) Heartbeat(ctx context.Context, req HeartbeatRequest) (Heartbeat
 	return HeartbeatResult{
 		LatestVersion: out.Meta.LatestAgentVersion,
 		Outdated:      out.Meta.AgentOutdated,
+		ServerURL:     out.Meta.ServerURL,
 	}, nil
 }
 

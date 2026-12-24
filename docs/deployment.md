@@ -152,6 +152,46 @@ certificate is issued and renewed automatically.
 Agents transmit their credentials to this host on every heartbeat, so it must use
 HTTPS.
 
+
+### Moving to a new domain
+
+Each agent saves the control plane's address when it joins and uses that
+address for every request afterwards. Agents from 0.8.0 on also read the
+address the control plane reports in each heartbeat, which is `APP_URL`. When
+the two differ, the agent asks the new address for its configuration with its
+own credential, and switches only if that succeeds. That check proves the new
+address is the same control plane with the same records, and it means a new
+domain that is not serving yet makes the agent wait rather than move.
+
+Perform these steps in order.
+
+1. **In Laravel Cloud,** add the new domain to the application, alongside the
+   old one, and create the DNS record Cloud specifies. Wait until the new
+   domain serves the panel over HTTPS.
+2. **In the application's environment,** set `APP_URL` to the new domain and
+   redeploy. New installer commands and activation codes now use it.
+3. **In the panel,** open **Administration → Agent health** and bring every
+   device up to 0.8.0 or later. An older agent never moves.
+4. **On any machine,** wait for the next heartbeat, which is within a minute.
+   The agent logs `moved to the control plane's new address`, and
+   `hyperlocal-agent status` shows the new server.
+5. **On the relay,** if it was started with `--report-to`, change that address
+   to the new domain and restart it.
+6. **In Laravel Cloud,** remove the old domain once every device has moved.
+   A device that was switched off during the move and returns after this step
+   is still configured with the old domain, and has to be moved by hand.
+
+Keep the old domain served directly by the application during the move rather
+than redirected. An agent's POST requests do not survive a 301 or 302.
+
+If the move also brings a new database, restore a full `pg_dump` of the old one,
+not a data-only dump, so ID sequences carry over. Keep the same `APP_KEY`: the
+GitHub release token and the relay secret are stored encrypted with it. Point
+the old domain at the new application before devices are allowed to reach it,
+and never leave the old application running against the old database, because
+devices still on the old domain would then receive none of the changes made in
+the new panel.
+
 ## 7. Create your administrator account
 
 **Perform this step in:** a Cloud shell for the environment, or through the Cloud

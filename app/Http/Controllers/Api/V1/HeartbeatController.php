@@ -71,6 +71,13 @@ class HeartbeatController extends Controller
                 // Told rather than inferred, so whoever has a shell on the
                 // machine can see the clock is wrong without reading a panel.
                 'clock_skew_seconds' => $device->clock_skew_seconds,
+
+                // Where this control plane is configured to live. An agent
+                // saves the address it enrolled with and uses it from then on,
+                // so after a move to a new domain the fleet would stay on the
+                // old one. Agents that see a different address here switch to
+                // it once it accepts their credential.
+                'server_url' => rtrim((string) config('app.url'), '/'),
             ],
         ]);
     }
